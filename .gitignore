@@ -4,3 +4,4 @@ dist
 .playwright-mcp
 coverage
 .tools
+.impeccable/
