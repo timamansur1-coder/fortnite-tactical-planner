@@ -22,7 +22,8 @@ import { useHtmlImage } from '../hooks/useHtmlImage';
 import { useMapPois } from '../hooks/useMapData';
 import { useEditorStore } from '../store/useEditorStore';
 import { useMapObjectsStore } from '../store/useMapObjectsStore';
-import { GameObjectsLayer, MARKER_HIT_RADIUS } from './GameObjectsLayer';
+import { GameObjectsLayer } from './GameObjectsLayer';
+import { hitRadiusPx, objectLod } from './gameObjectSprites';
 import { TacticalLayer } from './TacticalLayer';
 import { TEAM_ROUTE_COLOR } from '../domain/constants';
 import { ghostTrails } from '../domain/timeline';
@@ -44,7 +45,6 @@ export const POI_FOCUS_ZOOM = 2.5; // переход к POI: 250% от «впи�
 const LANDMARKS_FROM_ZOOM = 140; // % зума: мелкие ориентиры подписываются только при приближении
 const CLICK_SLOP_PX = 4; // сдвиг мыши больше — это пан, а не клик по POI
 const CULL_MARGIN_PX = 40; // запас вокруг экрана: маркер у края не «моргает» при пане
-const SIMPLIFY_MINOR_BELOW = 75; // % зума: ниже мелкие объекты (патроны, напольный лут) рисуются точками
 const CALIBRATION_HINT = {
   exact: 'POI откалиброваны под эту карту: подписи рисуются поверх чистой карты, клик — переход',
   kept: 'Карта в API изменилась после калибровки, но размах POI тот же и все попадают на остров — формула оставлена. Стоит перепроверить по docs/SPEC.md §8',
@@ -277,7 +277,7 @@ export function MapCanvas() {
         return;
       }
       // Konva обновляет карту попаданий на следующем кадре; проверяем маркер по геометрии, чтобы не плодить дубли.
-      const hitRadius = MARKER_HIT_RADIUS * markerScale;
+      const hitRadius = hitRadiusPx(objectLod(zoomPct).size) / cam.scale;
       const near = objects.find((o) => {
         const p = normalizedToCanvas(o.position, MAP_SIZE);
         return Math.hypot(p.x - c.x, p.y - c.y) <= hitRadius;
@@ -412,6 +412,16 @@ export function MapCanvas() {
               )}
               <Rect width={MAP_SIZE} height={MAP_SIZE} stroke="#30363D" strokeWidth={1} strokeScaleEnabled={false} />
             </Layer>
+            <GameObjectsLayer
+              objects={rendered}
+              zoomPct={zoomPct}
+              interactive={authoring}
+              markerScale={1 / cam.scale}
+              selectedId={authoring ? selectedId : null}
+              canDrag={canDragMarker}
+              onSelect={selectObject}
+              onMove={moveObject}
+            />
             {showPoi && pois.length > 0 && (
               <Layer name="poi" listening={!authoring && tool === 'select'}>
                 {pois
@@ -453,16 +463,6 @@ export function MapCanvas() {
                   })}
               </Layer>
             )}
-            <GameObjectsLayer
-              objects={rendered}
-              simplifyMinor={zoomPct < SIMPLIFY_MINOR_BELOW}
-              interactive={authoring}
-              markerScale={markerScale}
-              selectedId={authoring ? selectedId : null}
-              canDrag={canDragMarker}
-              onSelect={selectObject}
-              onMove={moveObject}
-            />
             <TacticalLayer
               snapshot={snapshot}
               players={strategy.players}

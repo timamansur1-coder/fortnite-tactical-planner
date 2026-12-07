@@ -31,3 +31,6 @@
 .notice { color: var(--text-muted); background: var(--accent-dim); }
 .fresh { color: #4ade80; background: rgba(74, 222, 128, 0.08); border: 1px solid rgba(74, 222, 128, 0.3); }
 .fresh code { font-family: var(--font-mono); font-size: 11px; }
+.icon { margin-left: auto; }
+.icon + .icon { margin-left: 0; }
+.icon.off { opacity: 0.4; }

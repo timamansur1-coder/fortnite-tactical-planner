@@ -8,6 +8,17 @@ import { AuthoringPanel } from './AuthoringPanel';
 import { useMapPois } from '../hooks/useMapData';
 import { useMapObjectsStore } from '../store/useMapObjectsStore';
 import { isDatasetStale } from '../domain/objectsDataset';
+import { spriteUrl, type SpriteKind } from './gameObjectSprites';
+
+/** Иконки легенды — те же спрайты, что на карте. */
+const LEGEND: Partial<Record<string, SpriteKind[]>> = {
+  chest: ['chest', 'chest_rare'],
+  ammo_box: ['ammo_box'],
+  floor_loot: ['floor_loot'],
+  vending_machine: ['vending_machine'],
+  vehicle: ['vehicle'],
+  npc: ['npc'],
+};
 
 /** Поиск локации: выбор из списка центрирует камеру на ней с приближением 250%. */
 function PoiSearch() {
@@ -109,6 +120,7 @@ export function LayersPanel() {
               <button className={s.row} aria-pressed={on} onClick={() => toggleLayer(l.id)}>
                 {on ? <Eye size={14} aria-hidden /> : <EyeOff size={14} aria-hidden />}
                 <span className={on ? '' : s.off}>{l.label}</span>
+                {LEGEND[l.id]?.map((k) => <img key={k} className={`${s.icon} ${on ? '' : s.off}`} src={spriteUrl(k)} width={18} height={18} alt="" />)}
               </button>
               {l.id === 'poi' && <PoiSearch />}
               {l.id === LAST_OBJECT_LAYER && <DatasetStatus />}

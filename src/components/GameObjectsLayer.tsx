@@ -1,62 +1,46 @@
 import { memo } from 'react';
 import { Circle, Group, Layer, Shape } from 'react-konva';
 import type Konva from 'konva';
-import type { MapObject, MapObjectType, NormalizedPoint } from '../types';
+import type { MapObject, NormalizedPoint } from '../types';
 import { MAP_SIZE } from '../config/mapConfig';
 import { canvasToNormalized, normalizedToCanvas } from '../utils/coordinates';
-import { MAP_OBJECT_TYPES } from '../domain/mapObjects';
+import { KIND_COLOR, getSprite, hitRadiusPx, objectLod, spriteKind } from './gameObjectSprites';
 
-/** Радиус зоны попадания маркера в пикселях экрана (до масштаба). */
-export const MARKER_HIT_RADIUS = 14;
 const OUTLINE = '#0D1117';
-const COLOR = Object.fromEntries(MAP_OBJECT_TYPES.map((t) => [t.id, t.color])) as Record<MapObjectType, string>;
 
-/** Маркер в пикселях экрана (≈20 px), центр в (0,0). Форма + цвет: различимы и без цвета. Без теней — их цена на тысячах маркеров. */
-function drawMarker(c: CanvasRenderingContext2D, o: MapObject, selected: boolean, dot: boolean): void {
-  const mock = o.source === 'MOCK_SAMPLE';
-  c.lineJoin = 'round';
-  c.strokeStyle = OUTLINE;
-  c.fillStyle = COLOR[o.type];
-  c.lineWidth = dot ? 1.5 : 2;
-  c.beginPath();
-  if (dot) c.arc(0, 0, 4, 0, Math.PI * 2);
-  else {
-    switch (o.type) {
-      case 'chest': c.rect(-9, -8, 18, 16); break; // квадрат с крышкой
-      case 'ammo_box': c.rect(-10, -6, 20, 12); break; // широкий ящик с патронами
-      case 'floor_loot': c.moveTo(0, -9); c.lineTo(9, 0); c.lineTo(0, 9); c.lineTo(-9, 0); c.closePath(); break; // ромб
-      case 'npc': c.arc(0, 0, 9, 0, Math.PI * 2); break; // круг с «головой»
-      case 'vending_machine': c.rect(-6, -10, 12, 20); break; // высокий прямоугольник с окном
-      case 'vehicle': c.moveTo(0, -10); c.lineTo(9.5, 6.5); c.lineTo(-9.5, 6.5); c.closePath(); break; // треугольник
-    }
-  }
-  c.fill();
-  c.stroke();
-  if (!dot) {
-    c.fillStyle = OUTLINE;
+/** Маркер в пикселях экрана, центр в (0,0): точка на общем плане, спрайт при приближении. Без теней — их цена на тысячах маркеров. */
+function drawMarker(c: CanvasRenderingContext2D, o: MapObject, selected: boolean, lod: Lod): void {
+  const kind = spriteKind(o);
+  const r = lod.size / 2;
+  if (lod.sprite) {
+    c.imageSmoothingQuality = 'high';
+    c.drawImage(getSprite(kind), -r, -r, lod.size, lod.size);
+  } else {
     c.beginPath();
-    if (o.type === 'chest') { c.moveTo(-9, -2); c.lineTo(9, -2); }
-    else if (o.type === 'ammo_box') for (const x of [-4, 0, 4]) { c.moveTo(x, -3); c.lineTo(x, 3); }
+    c.arc(0, 0, r, 0, Math.PI * 2);
+    c.fillStyle = KIND_COLOR[kind];
+    c.strokeStyle = OUTLINE;
+    c.lineWidth = 1;
+    c.fill();
     c.stroke();
-    if (o.type === 'npc') { c.beginPath(); c.arc(0, -2, 3, 0, Math.PI * 2); c.fill(); }
-    if (o.type === 'vending_machine') c.fillRect(-3, -7, 6, 7);
   }
-  if (selected) ring(c, 16, '#3B82F6', 3);
+  if (selected) ring(c, r + 4, '#3B82F6', 3);
+  const mock = o.source === 'MOCK_SAMPLE';
   if (mock) {
     c.setLineDash([3, 3]);
-    ring(c, dot ? 7 : 13.5, '#FFFFFF', 1.5);
+    ring(c, r + 3, '#FFFFFF', 1.5);
     c.setLineDash([]);
   }
   const caption = mock ? 'MOCK' : o.label;
-  if (caption && !dot) {
+  if (caption && lod.sprite && lod.size >= 20) {
     c.font = '10px Consolas, monospace';
     c.textAlign = 'center';
     c.textBaseline = 'top';
     c.lineWidth = 3;
     c.strokeStyle = OUTLINE;
-    c.strokeText(caption, 0, 16, 80);
+    c.strokeText(caption, 0, r + 3, 80);
     c.fillStyle = '#FFFFFF';
-    c.fillText(caption, 0, 16, 80);
+    c.fillText(caption, 0, r + 3, 80);
   }
 }
 
@@ -68,17 +52,16 @@ function ring(c: CanvasRenderingContext2D, r: number, color: string, width: numb
   c.stroke();
 }
 
-/** Мелкие типы, которые на дальнем зуме рисуются точками. */
-export const MINOR_OBJECT_TYPES: ReadonlySet<MapObjectType> = new Set(['floor_loot', 'ammo_box']);
+type Lod = ReturnType<typeof objectLod>;
 
 interface Props {
   /** Уже отсечённые по видимой области (cullToRect). */
   objects: MapObject[];
-  /** Дальний зум: мелкие типы — точками. */
-  simplifyMinor: boolean;
+  /** Зум в % от «вписать»: выбирает точку или спрайт и размер на экране. */
+  zoomPct: number;
   /** Режим разметки: маркеры выделяются и перетаскиваются. */
   interactive: boolean;
-  /** Масштаб маркера в единицах холста: держит размер на экране постоянным. */
+  /** 1 / масштаб камеры: держит размер маркера на экране постоянным. */
   markerScale: number;
   selectedId: string | null;
   canDrag: () => boolean;
@@ -96,7 +79,7 @@ const setCursor = (e: Konva.KonvaEventObject<MouseEvent>, cursor: string) => {
  * не создают тысячи узлов и не участвуют в hit-detection. В разметке — узел на объект (выделение, перетаскивание).
  */
 export const GameObjectsLayer = memo(function GameObjectsLayer(p: Props) {
-  const dot = (o: MapObject) => p.simplifyMinor && MINOR_OBJECT_TYPES.has(o.type);
+  const lod = objectLod(p.zoomPct);
   if (!p.interactive) {
     return (
       <Layer listening={false}>
@@ -110,7 +93,7 @@ export const GameObjectsLayer = memo(function GameObjectsLayer(p: Props) {
               c.save();
               c.translate(at.x, at.y);
               c.scale(p.markerScale, p.markerScale);
-              drawMarker(c, o, false, dot(o));
+              drawMarker(c, o, false, lod);
               c.restore();
             }
           }}
@@ -123,7 +106,6 @@ export const GameObjectsLayer = memo(function GameObjectsLayer(p: Props) {
       {p.objects.map((o) => {
         const c = normalizedToCanvas(o.position, MAP_SIZE);
         const selected = o.id === p.selectedId;
-        const asDot = dot(o);
         return (
           <Group
             key={o.id}
@@ -149,8 +131,8 @@ export const GameObjectsLayer = memo(function GameObjectsLayer(p: Props) {
             onMouseLeave={(e) => setCursor(e, '')}
           >
             {/* увеличенная зона попадания */}
-            <Circle radius={MARKER_HIT_RADIUS} fill="transparent" />
-            <Shape listening={false} perfectDrawEnabled={false} sceneFunc={(ctx) => drawMarker(ctx._context, o, selected, asDot)} />
+            <Circle radius={hitRadiusPx(lod.size)} fill="transparent" />
+            <Shape listening={false} perfectDrawEnabled={false} sceneFunc={(ctx) => drawMarker(ctx._context, o, selected, lod)} />
           </Group>
         );
       })}
