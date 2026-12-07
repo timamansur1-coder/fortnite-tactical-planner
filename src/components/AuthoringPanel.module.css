@@ -1,0 +1,23 @@
+.panel { display: flex; flex-direction: column; gap: 8px; }
+.types { display: flex; flex-direction: column; gap: 2px; }
+.type {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  text-align: left;
+  cursor: pointer;
+}
+.type:hover { background: var(--panel-hover); }
+.typeActive { border-color: var(--accent); background: var(--accent-dim); }
+.swatch { width: 10px; height: 10px; border-radius: 2px; border: 1px solid var(--bg); flex: none; }
+.typeLabel { flex: 1; }
+.count { color: var(--text-muted); }
+.hint { margin: 0; font-size: 11px; color: var(--text-muted); }
+.row { display: flex; flex-direction: column; gap: 6px; }
+.ok, .error { margin: 0; font-size: 12px; }
+.ok { color: #4ade80; }
+.error { color: #f87171; }

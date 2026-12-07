@@ -1,0 +1,7 @@
+<Project>
+  <!-- сборка и промежуточные файлы — в .tools/ (не в репозитории) -->
+  <PropertyGroup>
+    <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)../../.tools/cue4parse-cli/obj/</BaseIntermediateOutputPath>
+    <BaseOutputPath>$(MSBuildThisFileDirectory)../../.tools/cue4parse-cli/bin/</BaseOutputPath>
+  </PropertyGroup>
+</Project>

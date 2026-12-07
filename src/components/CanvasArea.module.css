@@ -1,0 +1,37 @@
+.area { grid-area: center; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.canvas {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg);
+}
+.grab { cursor: grab; }
+.crosshair { cursor: crosshair; }
+.grabbing { cursor: grabbing; }
+.fit {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.fit:hover { background: var(--panel-hover); }
+.status {
+  display: flex;
+  gap: 16px;
+  padding: 4px 12px;
+  font-size: 12px;
+  color: var(--text-muted);
+  background: var(--panel);
+  border-top: 1px solid var(--border);
+  white-space: pre;
+}
+.authoring { color: var(--accent); }
+.coords { margin-left: auto; }

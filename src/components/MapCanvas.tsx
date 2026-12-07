@@ -1,0 +1,518 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Circle, Group, Image as KImage, Layer, Line, Rect, Stage, Text } from 'react-konva';
+import type Konva from 'konva';
+import { Maximize } from 'lucide-react';
+import type { NormalizedPoint } from '../types';
+import { MAP_SIZE } from '../config/mapConfig';
+import {
+  canvasToNormalized,
+  clampScale,
+  cullToRect,
+  fitCamera,
+  focusCamera,
+  isInsideMap,
+  normalizedToCanvas,
+  screenToCanvas,
+  visibleGridRect,
+  zoomAtPoint,
+  type Camera,
+  type Size,
+} from '../utils/coordinates';
+import { useHtmlImage } from '../hooks/useHtmlImage';
+import { useMapPois } from '../hooks/useMapData';
+import { useEditorStore } from '../store/useEditorStore';
+import { useMapObjectsStore } from '../store/useMapObjectsStore';
+import { GameObjectsLayer, MARKER_HIT_RADIUS } from './GameObjectsLayer';
+import { TacticalLayer } from './TacticalLayer';
+import { TEAM_ROUTE_COLOR } from '../domain/constants';
+import { ghostTrails } from '../domain/timeline';
+import { registerMapStage } from './mapExport';
+import { STAGES, TOOLS } from '../domain/constants';
+import { isControl, isTextEntry } from './keys';
+import s from './CanvasArea.module.css';
+
+const ZOOM_STEP = 1.15;
+const MIN_ZOOM = 0.5; // относительно «вписать в экран»
+const MAX_ZOOM = 16;
+const FIT_PADDING = 24;
+const GRID_STEP = 1000; // в нормализованных единицах
+const SMALL_MARKERS_BELOW = 60; // % зума, ниже которого маркеры уменьшаются
+const SMALL_MARKER_FACTOR = 0.6;
+const ROUTE_MIN_GAP_PX = 6; // точки маршрута ближе этого (px экрана) считаются одной — двойной клик
+const ZONE_DRAG_MIN_PX = 6; // протяжка короче — зона с радиусом по умолчанию
+export const POI_FOCUS_ZOOM = 2.5; // переход к POI: 250% от «вписать в экран»
+const LANDMARKS_FROM_ZOOM = 140; // % зума: мелкие ориентиры подписываются только при приближении
+const CLICK_SLOP_PX = 4; // сдвиг мыши больше — это пан, а не клик по POI
+const CULL_MARGIN_PX = 40; // запас вокруг экрана: маркер у края не «моргает» при пане
+const SIMPLIFY_MINOR_BELOW = 75; // % зума: ниже мелкие объекты (патроны, напольный лут) рисуются точками
+const CALIBRATION_HINT = {
+  exact: 'POI откалиброваны под эту карту: подписи рисуются поверх чистой карты, клик — переход',
+  kept: 'Карта в API изменилась после калибровки, но размах POI тот же и все попадают на остров — формула оставлена. Стоит перепроверить по docs/SPEC.md §8',
+  off: 'Калибровка не подходит к этой карте (или карты нет) — POI показаны только надписями на картинке API',
+} as const;
+
+// Ширина подписи POI: область клика = сам текст, а не широкая рамка (иначе клик рядом уводит камеру).
+let measureCtx: CanvasRenderingContext2D | null = null;
+function textWidth(text: string, size: number, bold: boolean, spacing: number): number {
+  measureCtx ??= document.createElement('canvas').getContext('2d');
+  if (!measureCtx) return text.length * size * 0.6;
+  measureCtx.font = `${bold ? 'bold ' : ''}${size}px Arial`; // Arial — шрифт Konva по умолчанию
+  return measureCtx.measureText(text).width + spacing * text.length;
+}
+
+const SOURCE_LABEL = { network: 'API', cache: 'кэш', fallback: 'офлайн' } as const;
+
+function FallbackGrid() {
+  const lines = [];
+  for (let v = 0; v <= 10000; v += GRID_STEP) {
+    const c = normalizedToCanvas({ x: v, y: v }, MAP_SIZE).x;
+    const major = v % 5000 === 0;
+    const stroke = major ? '#3B82F6' : '#30363D';
+    lines.push(
+      <Line key={`v${v}`} points={[c, 0, c, MAP_SIZE]} stroke={stroke} strokeWidth={1} strokeScaleEnabled={false} />,
+      <Line key={`h${v}`} points={[0, c, MAP_SIZE, c]} stroke={stroke} strokeWidth={1} strokeScaleEnabled={false} />,
+    );
+    if (v < 10000) {
+      lines.push(
+        <Text key={`tx${v}`} x={c + 8} y={8} text={String(v)} fontFamily="Consolas, monospace" fontSize={44} fill="#8B949E" />,
+        <Text key={`ty${v}`} x={8} y={c + 8} text={String(v)} fontFamily="Consolas, monospace" fontSize={44} fill="#8B949E" />,
+      );
+    }
+  }
+  return <>{lines}</>;
+}
+
+export function MapCanvas() {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState<Size>({ width: 0, height: 0 });
+  const [cam, setCam] = useState<Camera | null>(null);
+  const [cursor, setCursor] = useState<NormalizedPoint | null>(null);
+  const [panning, setPanning] = useState(false);
+  const panRef = useRef<{ x: number; y: number } | null>(null);
+  const spaceRef = useRef(false);
+  const overCanvasRef = useRef(false);
+
+  const stage = useEditorStore((st) => st.activeStage);
+  const tool = useEditorStore((st) => st.activeTool);
+  const authoring = useEditorStore((st) => st.authoringMode);
+  const layers = useEditorStore((st) => st.layers);
+  const showPoi = layers.poi;
+  const authoringType = useEditorStore((st) => st.authoringType);
+  const selectedId = useEditorStore((st) => st.selectedObjectId);
+  const selectObject = useEditorStore((st) => st.selectObject);
+  const allObjects = useMapObjectsStore((st) => st.objects);
+  const addObject = useMapObjectsStore((st) => st.addObject);
+  const moveObject = useMapObjectsStore((st) => st.moveObject);
+  const objects = useMemo(() => allObjects.filter((o) => layers[o.type]), [allObjects, layers]);
+  const canDragMarker = useCallback(() => !spaceRef.current, []);
+
+  const strategy = useEditorStore((st) => st.strategy);
+  const snapshot = strategy.stages[stage];
+  const trails = useMemo(() => (layers.transitions ? ghostTrails(strategy, stage) : []), [layers.transitions, strategy, stage]);
+  const selection = useEditorStore((st) => st.selection);
+  const select = useEditorStore((st) => st.select);
+  const routeDraft = useEditorStore((st) => st.routeDraft);
+  const routePlayerId = useEditorStore((st) => st.routeSettings.playerId);
+  const placePlayer = useEditorStore((st) => st.placePlayer);
+  const updateZone = useEditorStore((st) => st.updateZone);
+  const updateAnnotation = useEditorStore((st) => st.updateAnnotation);
+  const updateStorm = useEditorStore((st) => st.updateStorm);
+  const moveRoutePoint = useEditorStore((st) => st.moveRoutePoint);
+  const insertRoutePoint = useEditorStore((st) => st.insertRoutePoint);
+  const removeRoutePoint = useEditorStore((st) => st.removeRoutePoint);
+  const onMoveStorm = useCallback((id: string, center: NormalizedPoint) => updateStorm(id, { center }), [updateStorm]);
+  const [zoneDraft, setZoneDraft] = useState<{ center: NormalizedPoint; radius: number } | null>(null);
+  const draftColor =
+    (routePlayerId && strategy.players.find((pl) => pl.id === routePlayerId)?.color) || TEAM_ROUTE_COLOR;
+  const onMovePlayer = useCallback((id: string, pos: NormalizedPoint) => placePlayer(id, pos), [placePlayer]);
+  const onMoveZone = useCallback((id: string, center: NormalizedPoint) => updateZone(id, { center }), [updateZone]);
+  const onMoveAnnotation = useCallback(
+    (id: string, position: NormalizedPoint) => updateAnnotation(id, { position }),
+    [updateAnnotation],
+  );
+
+  const { map, check, pois } = useMapPois();
+  // С калибровкой — всегда чистая карта и свои векторные подписи (иначе подписи двоятся с растровыми).
+  // Без неё названия POI берём только с официальной картинки API, свои маркеры не рисуем.
+  const calibrated = check.calibration !== null;
+  const imageUrl = map?.data ? (showPoi && !calibrated ? map.data.imageWithPoisUrl : map.data.imageUrl) : null;
+  const { image, status } = useHtmlImage(imageUrl);
+  const poiDownRef = useRef<{ x: number; y: number } | null>(null);
+  const focusOn = useEditorStore((st) => st.focusOn);
+
+  const fit = useMemo(() => fitCamera(size, MAP_SIZE, FIT_PADDING), [size]);
+
+  // Переход к POI из поиска или по клику на метку: центр + зум 250%. Ресайз окна не повторяет переход.
+  const focusRequest = useEditorStore((st) => st.focusRequest);
+  const viewRef = useRef({ size, fit });
+  viewRef.current = { size, fit };
+  useEffect(() => {
+    const { size: vs, fit: vf } = viewRef.current;
+    if (!focusRequest || vs.width === 0) return;
+    setCam(focusCamera(normalizedToCanvas(focusRequest.point, MAP_SIZE), vs, vf.scale * POI_FOCUS_ZOOM));
+  }, [focusRequest]);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([entry]) => {
+      if (entry) setSize({ width: entry.contentRect.width, height: entry.contentRect.height });
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // Первая камера — как только известен размер окна.
+  useEffect(() => {
+    if (!cam && size.width > 0 && size.height > 0) setCam(fit);
+  }, [cam, fit, size]);
+
+  // Центр видимой области — для кнопки «На карту» в панели игроков.
+  useEffect(() => {
+    if (!cam) return;
+    const c = screenToCanvas({ x: size.width / 2, y: size.height / 2 }, cam);
+    useEditorStore.getState().setViewCenter(canvasToNormalized(c, MAP_SIZE));
+  }, [cam, size]);
+
+  /** Сколько единиц сетки в n пикселях экрана при текущем зуме. */
+  const pxToNormalized = (n: number) => (cam ? (n / cam.scale) * (10000 / MAP_SIZE) : 0);
+  const pxRef = useRef(pxToNormalized);
+  pxRef.current = pxToNormalized;
+
+  useEffect(() => {
+    // Клавиша относится к карте, если курсор над картой (фокус может остаться на кнопке/чекбоксе после клика)
+    // или фокус не на элементе управления. В полях ввода текста пробел и Backspace всегда остаются тексту.
+    const forMap = (e: KeyboardEvent) => !isTextEntry(e.target) && (overCanvasRef.current || !isControl(e.target));
+    const down = (e: KeyboardEvent) => {
+      if (e.code === 'Space' && forMap(e)) {
+        spaceRef.current = true;
+        e.preventDefault(); // не нажимаем кнопку/чекбокс в фокусе
+      }
+    };
+    const del = (e: KeyboardEvent) => {
+      if ((e.key !== 'Delete' && e.key !== 'Backspace') || !forMap(e)) return;
+      const ed = useEditorStore.getState();
+      const vis = ed.layers;
+      if (ed.authoringMode) {
+        const obj = useMapObjectsStore.getState().objects.find((o) => o.id === ed.selectedObjectId);
+        // удаляем только видимый выбранный объект и только в режиме разметки
+        if (!obj || !vis[obj.type]) return;
+        e.preventDefault();
+        useMapObjectsStore.getState().deleteObject(obj.id);
+        ed.selectObject(null);
+        return;
+      }
+      const sel = ed.selection;
+      if (!sel) return;
+      // скрытый слоем элемент не удаляем вслепую
+      const hidden =
+        (sel.kind === 'route' && !vis.routes) ||
+        (sel.kind === 'zone' && !vis.zones) ||
+        (sel.kind === 'annotation' && !vis.annotations) ||
+        (sel.kind === 'storm' && !vis.storm);
+      if (hidden) return;
+      e.preventDefault();
+      ed.deleteSelection();
+    };
+    const routeKeys = (e: KeyboardEvent) => {
+      const ed = useEditorStore.getState();
+      if (!ed.routeDraft || !forMap(e)) return;
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const id = ed.finishRoute(pxRef.current(ROUTE_MIN_GAP_PX));
+        if (id) ed.select({ kind: 'route', id });
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        ed.cancelRoute();
+      }
+    };
+    const up = (e: KeyboardEvent) => {
+      if (e.code !== 'Space') return;
+      if (spaceRef.current) e.preventDefault(); // кнопки и чекбоксы срабатывают на keyup
+      spaceRef.current = false;
+    };
+    const blur = () => {
+      spaceRef.current = false; // отпустили Space в другом окне — не залипаем в режиме пана
+    };
+    window.addEventListener('keydown', down);
+    window.addEventListener('keydown', del);
+    window.addEventListener('keydown', routeKeys);
+    window.addEventListener('keyup', up);
+    window.addEventListener('blur', blur);
+    return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keydown', del);
+      window.removeEventListener('keydown', routeKeys);
+      window.removeEventListener('keyup', up);
+      window.removeEventListener('blur', blur);
+    };
+  }, []);
+
+  const resetCamera = useCallback(() => setCam(fit), [fit]);
+
+  const onWheel = (e: Konva.KonvaEventObject<WheelEvent>) => {
+    e.evt.preventDefault();
+    const pointer = e.target.getStage()?.getPointerPosition();
+    if (!pointer) return;
+    const factor = e.evt.deltaY > 0 ? 1 / ZOOM_STEP : ZOOM_STEP;
+    setCam((c) =>
+      c ? zoomAtPoint(c, pointer, clampScale(c.scale * factor, fit.scale * MIN_ZOOM, fit.scale * MAX_ZOOM)) : c,
+    );
+  };
+
+  const onMouseDown = (e: Konva.KonvaEventObject<MouseEvent>) => {
+    const { button, clientX, clientY } = e.evt;
+    // Фон: слои карты не слушают события, поэтому target === Stage означает «пустое место».
+    const stageNode = e.target.getStage();
+    // метки POI для мыши — тоже фон: с них можно начать пан, а клик без сдвига переходит к локации
+    const onBackground = e.target === stageNode || e.target.getLayer()?.name() === 'poi';
+    if (authoring && button === 0 && !spaceRef.current && onBackground) {
+      // Разметка: ЛКМ по пустому месту карты создаёт объект выбранного типа.
+      const pointer = stageNode?.getPointerPosition();
+      // до загрузки базы из IndexedDB не добавляем: загрузка затёрла бы новый объект
+      if (!cam || !pointer || !useMapObjectsStore.getState().loaded) return;
+      const c = screenToCanvas(pointer, cam);
+      if (!isInsideMap(c, MAP_SIZE)) {
+        selectObject(null);
+        return;
+      }
+      // Konva обновляет карту попаданий на следующем кадре; проверяем маркер по геометрии, чтобы не плодить дубли.
+      const hitRadius = MARKER_HIT_RADIUS * markerScale;
+      const near = objects.find((o) => {
+        const p = normalizedToCanvas(o.position, MAP_SIZE);
+        return Math.hypot(p.x - c.x, p.y - c.y) <= hitRadius;
+      });
+      selectObject(near ? near.id : addObject(authoringType, canvasToNormalized(c, MAP_SIZE)).id);
+      return;
+    }
+    if (!authoring && button === 0 && !spaceRef.current && tool !== 'select') {
+      // Инструменты рисования: тактический слой не слушает события, клик всегда приходит в Stage.
+      const pointer = stageNode?.getPointerPosition();
+      if (!cam || !pointer) return;
+      const c = screenToCanvas(pointer, cam);
+      if (!isInsideMap(c, MAP_SIZE)) return;
+      const pos = canvasToNormalized(c, MAP_SIZE);
+      const ed = useEditorStore.getState();
+      if (tool === 'route') ed.appendRoutePoint(pos);
+      else if (tool === 'zone') setZoneDraft({ center: pos, radius: 0 });
+      else if (tool === 'storm') select({ kind: 'storm', id: ed.addStorm(pos) });
+      else {
+        e.evt.preventDefault(); // иначе mousedown заберёт фокус у поля текста новой заметки
+        select({ kind: 'annotation', id: ed.addAnnotation(pos) });
+      }
+      return;
+    }
+    if (!authoring && button === 0 && tool === 'select' && onBackground && !spaceRef.current) select(null);
+    const leftOnBackground = button === 0 && tool === 'select' && !authoring && onBackground;
+    if (button === 1 || (button === 0 && spaceRef.current) || leftOnBackground) {
+      e.evt.preventDefault(); // убирает автоскролл средней кнопкой
+      panRef.current = { x: clientX, y: clientY };
+      setPanning(true);
+    }
+  };
+
+  const onMouseMove = (e: Konva.KonvaEventObject<MouseEvent>) => {
+    if (!cam) return;
+    const start = panRef.current;
+    let current = cam;
+    if (start) {
+      const dx = e.evt.clientX - start.x;
+      const dy = e.evt.clientY - start.y;
+      panRef.current = { x: e.evt.clientX, y: e.evt.clientY };
+      current = { ...cam, x: cam.x + dx, y: cam.y + dy };
+      // функциональное обновление: несколько mousemove до ре-рендера не теряют смещение
+      setCam((c) => (c ? { ...c, x: c.x + dx, y: c.y + dy } : c));
+    }
+    const pointer = e.target.getStage()?.getPointerPosition();
+    if (!pointer) return;
+    const c = screenToCanvas(pointer, current);
+    setCursor(isInsideMap(c, MAP_SIZE) ? canvasToNormalized(c, MAP_SIZE) : null);
+    if (zoneDraft) {
+      const n = canvasToNormalized(c, MAP_SIZE);
+      setZoneDraft({ ...zoneDraft, radius: Math.hypot(n.x - zoneDraft.center.x, n.y - zoneDraft.center.y) });
+    }
+  };
+
+  const endPan = () => {
+    panRef.current = null;
+    setPanning(false);
+  };
+
+  const onMouseUp = () => {
+    endPan();
+    if (!zoneDraft) return;
+    const ed = useEditorStore.getState();
+    const radius = zoneDraft.radius < pxToNormalized(ZONE_DRAG_MIN_PX) ? ed.zoneSettings.radius : zoneDraft.radius;
+    setZoneDraft(null);
+    select({ kind: 'zone', id: ed.addZone(zoneDraft.center, radius) });
+  };
+
+  const onDblClick = (e: Konva.KonvaEventObject<MouseEvent>) => {
+    if (authoring || tool !== 'route' || e.evt.button !== 0) return;
+    const ed = useEditorStore.getState();
+    // Konva считает dblclick любые 2 клика по Stage за 400 мс, даже в разных местах.
+    // Завершаем только настоящий двойной клик: две последние точки почти совпадают.
+    const d = ed.routeDraft;
+    const a = d?.[d.length - 1];
+    const b = d?.[d.length - 2];
+    const gap = pxToNormalized(ROUTE_MIN_GAP_PX);
+    if (!a || !b || Math.hypot(a.x - b.x, a.y - b.y) > gap) return;
+    const id = ed.finishRoute(gap);
+    if (id) select({ kind: 'route', id });
+  };
+
+  const zoomPct = cam ? Math.round((cam.scale / fit.scale) * 100) : 100;
+  const markerScale = (zoomPct < SMALL_MARKERS_BELOW ? SMALL_MARKER_FACTOR : 1) / (cam ? cam.scale : 1);
+  // Viewport culling: на холст идут только объекты в видимой области (+ запас).
+  const rendered = useMemo(
+    () => (cam ? cullToRect(objects, visibleGridRect(cam, size, MAP_SIZE, CULL_MARGIN_PX)) : objects),
+    [objects, cam, size],
+  );
+  const cursorClass = panning ? s.grabbing : authoring || tool !== 'select' ? s.crosshair : s.grab;
+  const mapStatus =
+    map === null ? 'загрузка…' : `${SOURCE_LABEL[map.source]}${status === 'error' ? ', картинка недоступна' : ''}`;
+
+  return (
+    <main className={s.area}>
+      <div
+        ref={containerRef}
+        className={`${s.canvas} ${cursorClass}`}
+        // и на движение: после F5 курсор уже над картой, а mouseenter не приходит
+        onMouseEnter={() => (overCanvasRef.current = true)}
+        onMouseMove={() => (overCanvasRef.current = true)}
+        onMouseLeave={() => (overCanvasRef.current = false)}
+      >
+        {cam && (
+          <Stage
+            ref={registerMapStage}
+            width={size.width}
+            height={size.height}
+            scaleX={cam.scale}
+            scaleY={cam.scale}
+            x={cam.x}
+            y={cam.y}
+            onWheel={onWheel}
+            onMouseDown={onMouseDown}
+            onMouseMove={onMouseMove}
+            onMouseUp={onMouseUp}
+            onDblClick={onDblClick}
+            onMouseLeave={() => {
+              endPan();
+              setZoneDraft(null); // увели мышь с карты — протяжку зоны отменяем
+              setCursor(null);
+            }}
+            onContextMenu={(e) => e.evt.preventDefault()}
+          >
+            <Layer listening={false}>
+              <Rect width={MAP_SIZE} height={MAP_SIZE} fill="#0D1117" />
+              {image && status !== 'error' ? (
+                <KImage image={image} width={MAP_SIZE} height={MAP_SIZE} />
+              ) : (
+                <FallbackGrid />
+              )}
+              <Rect width={MAP_SIZE} height={MAP_SIZE} stroke="#30363D" strokeWidth={1} strokeScaleEnabled={false} />
+            </Layer>
+            {showPoi && pois.length > 0 && (
+              <Layer name="poi" listening={!authoring && tool === 'select'}>
+                {pois
+                  .filter((p) => p.major || zoomPct >= LANDMARKS_FROM_ZOOM)
+                  .map((p) => {
+                    const c = normalizedToCanvas(p.position, MAP_SIZE);
+                    const text = p.major ? p.name.toUpperCase() : p.name;
+                    const size = p.major ? 13 : 11;
+                    const spacing = p.major ? 0.5 : 0;
+                    // масштаб 1/scale: подпись векторная и одного размера на экране при любом зуме — не мылится
+                    return (
+                      <Group
+                        key={p.id}
+                        x={c.x}
+                        y={c.y}
+                        scaleX={1 / cam.scale}
+                        scaleY={1 / cam.scale}
+                        onMouseDown={(e) => (poiDownRef.current = { x: e.evt.clientX, y: e.evt.clientY })}
+                        onClick={(e) => {
+                          const d = poiDownRef.current;
+                          if (e.evt.button === 0 && d && Math.hypot(e.evt.clientX - d.x, e.evt.clientY - d.y) <= CLICK_SLOP_PX) focusOn(p.position);
+                        }}
+                      >
+                        <Circle radius={p.major ? 4 : 3} fill={p.major ? '#FFFFFF' : '#C9D1D9'} stroke="#0D1117" strokeWidth={1.5} />
+                        <Text
+                          text={text}
+                          x={-textWidth(text, size, p.major, spacing) / 2}
+                          y={7}
+                          fontSize={size}
+                          fontStyle={p.major ? 'bold' : 'normal'}
+                          letterSpacing={spacing}
+                          fill={p.major ? '#FFFFFF' : '#C9D1D9'}
+                          stroke="#0D1117"
+                          strokeWidth={3}
+                          fillAfterStrokeEnabled
+                        />
+                      </Group>
+                    );
+                  })}
+              </Layer>
+            )}
+            <GameObjectsLayer
+              objects={rendered}
+              simplifyMinor={zoomPct < SIMPLIFY_MINOR_BELOW}
+              interactive={authoring}
+              markerScale={markerScale}
+              selectedId={authoring ? selectedId : null}
+              canDrag={canDragMarker}
+              onSelect={selectObject}
+              onMove={moveObject}
+            />
+            <TacticalLayer
+              snapshot={snapshot}
+              players={strategy.players}
+              layers={layers}
+              px={1 / cam.scale}
+              markerScale={markerScale}
+              interactive={!authoring && tool === 'select'}
+              selection={authoring ? null : selection}
+              routeDraft={routeDraft}
+              draftColor={draftColor}
+              zoneDraft={zoneDraft}
+              cursor={cursor}
+              trails={trails}
+              canDrag={canDragMarker}
+              onSelect={select}
+              onMovePlayer={onMovePlayer}
+              onMoveZone={onMoveZone}
+              onMoveAnnotation={onMoveAnnotation}
+              onMoveStorm={onMoveStorm}
+              onMoveRoutePoint={moveRoutePoint}
+              onInsertRoutePoint={insertRoutePoint}
+              onRemoveRoutePoint={removeRoutePoint}
+            />
+          </Stage>
+        )}
+        <button className={s.fit} onClick={resetCamera} title="Вписать карту в экран (Fit to Screen)">
+          <Maximize size={14} aria-hidden /> Fit
+        </button>
+      </div>
+      <footer className={`${s.status} mono`}>
+        <span>stage: {STAGES.find((x) => x.id === stage)?.label}</span>
+        <span>
+          tool: {TOOLS.find((x) => x.id === tool)?.label}
+          {routeDraft && <> (точек: {routeDraft.length})</>}
+        </span>
+        {authoring && <span className={s.authoring}>AUTHORING</span>}
+        <span title="На экране / всего в базе">obj: {rendered.length}/{allObjects.length}</span>
+        <span title={check.signature ? `Сигнатура карты (mapSignature): ${check.signature}` : undefined}>
+          map: {mapStatus}
+          {check.signature && <> · {check.signature}</>}
+        </span>
+        <span title={CALIBRATION_HINT[check.mode]}>
+          poi: {map?.data ? map.data.pois.length : 0}
+          {check.mode === 'kept' ? ' (карта новая — проверить)' : check.mode === 'off' && map?.data ? ' (не откалиброваны)' : ''}
+        </span>
+        <span className={s.coords}>zoom: {String(zoomPct).padStart(4, ' ')}%</span>
+        <span>
+          X: {cursor ? String(cursor.x).padStart(5, '0') : '-----'} Y: {cursor ? String(cursor.y).padStart(5, '0') : '-----'}
+        </span>
+      </footer>
+    </main>
+  );
+}

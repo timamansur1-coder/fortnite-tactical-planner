@@ -1,0 +1,54 @@
+.panel { grid-area: right; border-left-width: 1px; }
+.tools { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.hint { margin: 8px 0 0; font-size: 11px; color: var(--text-muted); }
+
+/* Игроки */
+.players { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.playerCard { display: flex; flex-direction: column; gap: 6px; padding-bottom: 8px; border-bottom: 1px dashed var(--border); }
+.playerCard:last-child { border-bottom: 0; padding-bottom: 0; }
+.player { display: grid; grid-template-columns: 24px 1fr 88px; gap: 6px; align-items: center; }
+.player input { min-width: 0; }
+.slot {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid var(--bg);
+  color: var(--bg);
+  font-weight: 700;
+  font-size: 12px;
+}
+.playerRow { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.small { padding: 3px 8px; font-size: 12px; white-space: nowrap; }
+
+/* Палитра */
+.palette { display: flex; flex-wrap: wrap; gap: 4px; }
+.swatch {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 2px solid var(--bg);
+  border-radius: 3px;
+  cursor: pointer;
+  outline: 1px solid var(--border);
+}
+.swatch[aria-checked='true'] { outline: 2px solid var(--text); outline-offset: 1px; }
+
+/* Формы свойств и настроек инструмента */
+.form,
+.objectGrid { display: grid; grid-template-columns: 72px 1fr; gap: 6px 8px; align-items: center; margin-bottom: 8px; }
+.form > span,
+.objectGrid > span { margin: 0; }
+.form input,
+.form select,
+.objectGrid input,
+.objectGrid select { min-width: 0; }
+.form input[type='checkbox'] { justify-self: start; accent-color: var(--accent); }
+.span2 { grid-column: 1 / -1; margin: 0; }
+.actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.radius { display: grid; grid-template-columns: 1fr 64px; gap: 6px; align-items: center; min-width: 0; }
+.radius input[type='range'] { min-width: 0; accent-color: var(--accent); }
+.mock { color: #f5c542; }
+.notes { width: 100%; resize: vertical; min-height: 96px; font: inherit; line-height: 1.45; }
+.counter { display: block; margin-top: 4px; text-align: right; font-size: 11px; color: var(--text-muted); }

@@ -1,0 +1,131 @@
+import { NORMALIZED_MAX, type NormalizedPoint } from '../types';
+
+/** Произвольная точка в пикселях (экран или пространство холста). */
+export interface Point {
+  x: number;
+  y: number;
+}
+
+/** Камера Konva Stage: масштаб и смещение (stage.position()). */
+export interface Camera {
+  scale: number;
+  x: number;
+  y: number;
+}
+
+export interface Size {
+  width: number;
+  height: number;
+}
+
+/**
+ * Аффинная калибровка мировых координат UE → нормализованная сетка:
+ * nx = ax*wx + bx*wy + cx, ny = ay*wx + by*wy + cy.
+ * Аффинная форма покрывает сдвиг, масштаб, зеркалирование и обмен осей.
+ */
+export interface AffineCalibration {
+  ax: number;
+  bx: number;
+  cx: number;
+  ay: number;
+  by: number;
+  cy: number;
+}
+
+/** Калибровка и карта, на которой она подобрана: сигнатура и границы POI в мировых единицах. */
+export interface CalibrationRef {
+  calibration: AffineCalibration;
+  signature: string;
+  worldBounds: { minX: number; maxX: number; minY: number; maxY: number };
+}
+
+const clampInt =(v: number): number => Math.min(NORMALIZED_MAX, Math.max(0, Math.round(v)));
+
+/** Округляет до целых и зажимает в [0, 10000]. */
+export function clampNormalized(p: Point): NormalizedPoint {
+  return { x: clampInt(p.x), y: clampInt(p.y) };
+}
+
+/** Нормализованная точка → координаты холста (карта занимает квадрат mapSize × mapSize от (0,0)). */
+export function normalizedToCanvas(p: NormalizedPoint, mapSize: number): Point {
+  const k = mapSize / NORMALIZED_MAX;
+  return { x: p.x * k, y: p.y * k };
+}
+
+/** Координаты холста → нормализованная точка (целые, зажаты в [0, 10000]). */
+export function canvasToNormalized(p: Point, mapSize: number): NormalizedPoint {
+  const k = NORMALIZED_MAX / mapSize;
+  return clampNormalized({ x: p.x * k, y: p.y * k });
+}
+
+export function isInsideMap(p: Point, mapSize: number): boolean {
+  return p.x >= 0 && p.y >= 0 && p.x <= mapSize && p.y <= mapSize;
+}
+
+/** Экранная точка (относительно Stage) → координаты холста с учётом зума и пана. */
+export function screenToCanvas(p: Point, cam: Camera): Point {
+  return { x: (p.x - cam.x) / cam.scale, y: (p.y - cam.y) / cam.scale };
+}
+
+export function canvasToScreen(p: Point, cam: Camera): Point {
+  return { x: p.x * cam.scale + cam.x, y: p.y * cam.scale + cam.y };
+}
+
+export function clampScale(scale: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, scale));
+}
+
+/** Новый масштаб так, что точка холста под курсором остаётся под курсором. */
+export function zoomAtPoint(cam: Camera, pointer: Point, newScale: number): Camera {
+  const anchor = screenToCanvas(pointer, cam);
+  return { scale: newScale, x: pointer.x - anchor.x * newScale, y: pointer.y - anchor.y * newScale };
+}
+
+/** Камера, вписывающая карту в окно по центру с отступом padding (px). */
+export function fitCamera(viewport: Size, mapSize: number, padding = 0): Camera {
+  const avail = Math.max(1, Math.min(viewport.width, viewport.height) - padding * 2);
+  const scale = avail / mapSize;
+  return {
+    scale,
+    x: (viewport.width - mapSize * scale) / 2,
+    y: (viewport.height - mapSize * scale) / 2,
+  };
+}
+
+/** Камера с масштабом scale, у которой точка холста p стоит в центре окна (быстрый переход к POI). */
+export function focusCamera(p: Point, viewport: Size, scale: number): Camera {
+  return { scale, x: viewport.width / 2 - p.x * scale, y: viewport.height / 2 - p.y * scale };
+}
+
+/** Мировые координаты UE → сетка без округления и зажима: чтобы увидеть, что точка вне карты. */
+export function worldToGridRaw(w: Point, c: AffineCalibration): Point {
+  return { x: c.ax * w.x + c.bx * w.y + c.cx, y: c.ay * w.x + c.by * w.y + c.cy };
+}
+
+/** Мировые координаты UE → нормализованная сетка по заданной калибровке. */
+export function worldToNormalized(w: Point, c: AffineCalibration): NormalizedPoint {
+  return clampNormalized(worldToGridRaw(w, c));
+}
+
+/** Прямоугольник в единицах сетки (может выходить за 0..10000). */
+export interface GridRect {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+}
+
+/** Видимая часть карты в единицах сетки с запасом marginPx пикселей экрана с каждой стороны. */
+export function visibleGridRect(cam: Camera, viewport: Size, mapSize: number, marginPx = 0): GridRect {
+  const k = NORMALIZED_MAX / mapSize;
+  const a = screenToCanvas({ x: -marginPx, y: -marginPx }, cam);
+  const b = screenToCanvas({ x: viewport.width + marginPx, y: viewport.height + marginPx }, cam);
+  return { minX: a.x * k, minY: a.y * k, maxX: b.x * k, maxY: b.y * k };
+}
+
+/** Viewport culling: только элементы, чья позиция внутри прямоугольника. */
+export function cullToRect<T extends { position: NormalizedPoint }>(items: T[], r: GridRect): T[] {
+  return items.filter(
+    (o) => o.position.x >= r.minX && o.position.x <= r.maxX && o.position.y >= r.minY && o.position.y <= r.maxY,
+  );
+}
