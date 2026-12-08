@@ -64,7 +64,7 @@ export function Timeline() {
               title={disabledTitle || (prevSnap?.placements.length ? `Позиции игроков с «${prevLabel}»` : `На «${prevLabel}» игроки не расставлены`)}
               onClick={() => request('placements')}
             >
-              <Copy size={13} aria-hidden /> Копировать позиции с предыдущего этапа
+              <Copy size={13} aria-hidden /> <span className={s.long}>Копировать позиции с предыдущего этапа</span><span className={s.short}>Позиции ←</span>
             </button>
             <button
               className={`${p.button} ${s.small}`}
@@ -72,7 +72,7 @@ export function Timeline() {
               title={disabledTitle || `Позиции, маршруты, зоны, зоны шторма и заметки с «${prevLabel}» (новые id)`}
               onClick={() => request('whole')}
             >
-              <CopyPlus size={13} aria-hidden /> Копировать весь этап
+              <CopyPlus size={13} aria-hidden /> <span className={s.long}>Копировать весь этап</span><span className={s.short}>Весь этап ←</span>
             </button>
           </div>
         )}

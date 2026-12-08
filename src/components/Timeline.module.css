@@ -28,3 +28,24 @@
 .badges:has(.on) { opacity: 1; }
 .empty .name { color: var(--text-muted); }
 .current { border-color: var(--accent); background: var(--accent-dim); }
+.short { display: none; }
+
+@media (max-width: 900px) {
+  .header { flex-wrap: wrap; padding: 0 8px 0 0; gap: 6px; }
+  .title { padding: 8px 12px 4px; }
+  .long { display: none; }
+  .short { display: inline; }
+  .confirm { flex: 1 1 100%; flex-wrap: wrap; padding: 0 12px 6px; }
+  .small { min-height: 32px; }
+  /* этапы — горизонтальная лента с прокруткой пальцем */
+  .stages {
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+    padding: 0 8px 8px;
+  }
+  .stages::-webkit-scrollbar { display: none; }
+  .stages li { flex: 0 0 auto; scroll-snap-align: start; }
+  .stage { min-width: 118px; padding: 6px 8px; }
+  .badges { gap: 6px; flex-wrap: nowrap; }
+}

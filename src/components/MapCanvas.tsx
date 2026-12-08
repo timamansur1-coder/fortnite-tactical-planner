@@ -33,6 +33,7 @@ import { STAGES, TOOLS } from '../domain/constants';
 import { activeFocus } from '../domain/liveFocus';
 import { isControl, isTextEntry } from './keys';
 import s from './CanvasArea.module.css';
+import { MapQuickBar } from './MapQuickBar';
 
 const ZOOM_STEP = 1.15;
 const MIN_ZOOM = 0.5; // относительно «вписать в экран»
@@ -319,6 +320,8 @@ export function MapCanvas() {
     };
     const down = (e: PointerEvent) => {
       if (e.pointerType !== 'touch') return;
+      // кнопки поверх карты (Fit, быстрые инструменты): без захвата указателя, иначе тап не станет кликом
+      if (e.target instanceof Element && e.target.closest('button, [data-map-overlay]')) return;
       const p = local(e);
       if (pts.size === 0) {
         moved = false;
@@ -622,8 +625,9 @@ export function MapCanvas() {
           </Stage>
         )}
         <button className={s.fit} onClick={resetCamera} title="Вписать карту в экран (Fit to Screen)">
-          <Maximize size={14} aria-hidden /> Fit
+          <Maximize size={14} aria-hidden /> <span className={s.fitLabel}>Fit</span>
         </button>
+        <MapQuickBar minGap={pxToNormalized(ROUTE_MIN_GAP_PX)} />
       </div>
       <footer className={`${s.status} mono`}>
         <span>stage: {STAGES.find((x) => x.id === stage)?.label}</span>
@@ -632,17 +636,17 @@ export function MapCanvas() {
           {routeDraft && <> (точек: {routeDraft.length})</>}
         </span>
         {authoring && <span className={s.authoring}>AUTHORING</span>}
-        <span title="На экране / всего в базе">obj: {rendered.length}/{allObjects.length}</span>
-        <span title={check.signature ? `Сигнатура карты (mapSignature): ${check.signature}` : undefined}>
+        <span className={s.extra} title="На экране / всего в базе">obj: {rendered.length}/{allObjects.length}</span>
+        <span className={s.extra} title={check.signature ? `Сигнатура карты (mapSignature): ${check.signature}` : undefined}>
           map: {mapStatus}
           {check.signature && <> · {check.signature}</>}
         </span>
-        <span title={CALIBRATION_HINT[check.mode]}>
+        <span className={s.extra} title={CALIBRATION_HINT[check.mode]}>
           poi: {map?.data ? map.data.pois.length : 0}
           {check.mode === 'kept' ? ' (карта новая — проверить)' : check.mode === 'off' && map?.data ? ' (не откалиброваны)' : ''}
         </span>
         <span className={s.coords}>zoom: {String(zoomPct).padStart(4, ' ')}%</span>
-        <span>
+        <span className={s.extra}>
           X: {cursor ? String(cursor.x).padStart(5, '0') : '-----'} Y: {cursor ? String(cursor.y).padStart(5, '0') : '-----'}
         </span>
       </footer>
