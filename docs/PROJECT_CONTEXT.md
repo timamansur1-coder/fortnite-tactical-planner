@@ -4,6 +4,8 @@
 > Актуально на: 2026-12-08 — **v0.4 завершена**: фазы шторма из паков (`public/data/storm-phases.json`), инструмент Bus Path, Live Match Mode, touch-пан/pinch; проверено, что цепочка трансформаций сундуков извлекается верно.
 
 ## 1. Суть
+Репозиторий: https://github.com/timamansur1-coder/fortnite-tactical-planner · онлайн: https://timamansur1-coder.github.io/fortnite-tactical-planner/ (деплой — `.github/workflows/deploy.yml` при пуше в `main`; `base` в `vite.config.ts` = `/fortnite-tactical-planner/`, данные грузятся через `import.meta.env.BASE_URL`).
+
 Локальное веб-приложение (без бэкенда) для тактических схем соревновательного Fortnite (Ranked / FNCS): карта, база игровых объектов, размеченная вручную, стратегии с игроками/маршрутами/зонами/заметками по этапам матча.
 
 ## 2. Стек

@@ -3,6 +3,8 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
 export default defineConfig({
+  // GitHub Pages: сайт лежит в подпапке /fortnite-tactical-planner/
+  base: '/fortnite-tactical-planner/',
   plugins: [react()],
   build: {
     rolldownOptions: {
