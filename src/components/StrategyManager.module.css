@@ -51,3 +51,14 @@
 .actions { display: flex; align-items: center; gap: 6px; }
 .confirmText { font-size: 12px; color: #f87171; white-space: nowrap; }
 .danger { border-color: #f87171; color: #f87171; }
+
+@media (max-width: 900px) {
+  .backdrop { padding-top: 0; place-items: end stretch; }
+  .dialog { width: 100%; max-height: 92dvh; border-radius: 14px 14px 0 0; padding-bottom: env(safe-area-inset-bottom); }
+  .create { grid-template-columns: 1fr 1fr; }
+  .create > :first-child { grid-column: 1 / -1; }
+  .filters { flex-wrap: wrap; }
+  .search { flex: 1 1 100%; }
+  .card { flex-wrap: wrap; }
+  .actions { flex: 1 1 100%; justify-content: flex-end; flex-wrap: wrap; }
+}

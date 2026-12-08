@@ -1,0 +1,76 @@
+/* Вертикальная панель инструментов поверх карты — только телефон */
+.rail {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 5;
+  display: none;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px;
+  background: rgb(22 27 34 / 0.92);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  backdrop-filter: blur(6px);
+}
+.btn {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--text-muted);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.btn:hover { color: var(--text); background: var(--panel-hover); }
+.on { color: var(--accent); border-color: var(--accent); background: var(--accent-dim); }
+
+/* Плашка черновика / выделения внизу карты */
+.draft {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  z-index: 6;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 24px);
+  padding: 6px 6px 6px 12px;
+  background: rgb(22 27 34 / 0.95);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.45);
+  backdrop-filter: blur(6px);
+}
+.draftText { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  min-height: 36px;
+  padding: 0 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.pill:hover:not(:disabled) { background: var(--panel-hover); }
+.pill:disabled { opacity: 0.45; cursor: not-allowed; }
+.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.primary:hover:not(:disabled) { background: #2563eb; }
+.danger { border-color: #f87171; color: #f87171; }
+.mobileOnly { display: none; }
+
+@media (max-width: 900px) {
+  .rail { display: flex; }
+  .mobileOnly { display: flex; }
+  .draft { bottom: 8px; }
+  .pillLabel { display: none; }
+}

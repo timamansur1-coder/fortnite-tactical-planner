@@ -33,6 +33,14 @@
   background: var(--panel);
   border-top: 1px solid var(--border);
   white-space: pre;
+  overflow: hidden;
 }
 .authoring { color: var(--accent); }
 .coords { margin-left: auto; }
+
+@media (max-width: 900px) {
+  .fit { top: 10px; right: 10px; min-width: 42px; min-height: 42px; justify-content: center; padding: 0; }
+  .fitLabel { display: none; }
+  .status { gap: 10px; padding: 3px 10px; font-size: 11px; overflow: hidden; }
+  .extra { display: none; }
+}

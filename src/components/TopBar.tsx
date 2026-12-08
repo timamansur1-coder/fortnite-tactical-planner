@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { CircleAlert, Crosshair, Radio, Download, FolderOpen, Image, LoaderCircle, Check, Redo2, Undo2, Upload } from 'lucide-react';
+import { CircleAlert, Crosshair, Radio, Download, FolderOpen, Image, LoaderCircle, Check, MoreHorizontal, Redo2, Undo2, Upload } from 'lucide-react';
 import p from './Panel.module.css';
 import s from './TopBar.module.css';
 import { useEditorStore } from '../store/useEditorStore';
@@ -39,6 +39,8 @@ export function TopBar() {
   const [managerOpen, setManagerOpen] = useState(false);
   const [message, setMessage] = useState<Message>(null);
   const [busy, setBusy] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false); // меню действий на телефоне
+  const menuRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const canUndo = useEditorStore((st) => st.history.past.length > 0);
   const canRedo = useEditorStore((st) => st.history.future.length > 0);
@@ -64,6 +66,16 @@ export function TopBar() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+
+  // меню «⋯» закрывается тапом вне его
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onDown = (e: PointerEvent) => {
+      if (menuRef.current && e.target instanceof Node && !menuRef.current.contains(e.target)) setMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', onDown);
+    return () => document.removeEventListener('pointerdown', onDown);
+  }, [menuOpen]);
 
   // сообщения об успехе гаснут сами, ошибки — до следующего действия или закрытия
   useEffect(() => {
@@ -111,10 +123,10 @@ export function TopBar() {
     <header className={`${p.panel} ${s.bar}`}>
       <div className={s.brand}>
         <Crosshair size={18} color="var(--accent)" aria-hidden />
-        <span>Tactical Planner</span>
+        <span className={s.brandText}>Tactical Planner</span>
       </div>
-      <button className={p.button} onClick={() => setManagerOpen(true)} aria-haspopup="dialog">
-        <FolderOpen size={14} aria-hidden /> Стратегии
+      <button className={`${p.button} ${s.iconBtn}`} onClick={() => setManagerOpen(true)} aria-haspopup="dialog" aria-label="Стратегии" title="Библиотека стратегий">
+        <FolderOpen size={14} aria-hidden /> <span className={s.label}>Стратегии</span>
       </button>
       <input
         className={`${p.input} ${s.name}`}
@@ -123,6 +135,7 @@ export function TopBar() {
         onChange={(e) => setName(e.target.value)}
         aria-label="Название стратегии"
       />
+      <div className={s.row2}>
       <button
         className={`${s.status} ${status === 'saved' ? s.statusSaved : ''}`}
         onClick={() => setStatus(status === 'saved' ? 'draft' : 'saved')}
@@ -131,6 +144,11 @@ export function TopBar() {
       >
         {status === 'saved' ? 'Saved' : 'Draft'}
       </button>
+      <select className={`${p.select} ${s.modeSelect}`} value={mode} onChange={(e) => setMode(e.target.value as typeof mode)} aria-label="Режим">
+        {GAME_MODES.map((m) => (
+          <option key={m.id} value={m.id}>{m.label}</option>
+        ))}
+      </select>
       <div className={s.modes} role="radiogroup" aria-label="Режим">
         {GAME_MODES.map((m) => (
           <button
@@ -146,13 +164,23 @@ export function TopBar() {
       </div>
       <div className={s.history}>
         <button className={p.button} onClick={undo} disabled={!canUndo} title="Отменить (Ctrl+Z)" aria-label="Отменить (Ctrl+Z)">
-          <Undo2 size={14} aria-hidden /> Undo
+          <Undo2 size={14} aria-hidden /> <span className={s.label}>Undo</span>
         </button>
         <button className={p.button} onClick={redo} disabled={!canRedo} title="Вернуть (Ctrl+Y, Ctrl+Shift+Z)" aria-label="Вернуть (Ctrl+Y, Ctrl+Shift+Z)">
-          <Redo2 size={14} aria-hidden /> Redo
+          <Redo2 size={14} aria-hidden /> <span className={s.label}>Redo</span>
         </button>
       </div>
-      <div className={s.actions}>
+      </div>
+      <div className={s.menuWrap} ref={menuRef}>
+      <button className={`${p.button} ${s.more}`} onClick={() => setMenuOpen((v) => !v)} aria-expanded={menuOpen} aria-haspopup="menu" aria-label="Ещё действия">
+        <MoreHorizontal size={16} aria-hidden />
+      </button>
+      <div
+        className={`${s.actions} ${menuOpen ? s.menuOpen : ''}`}
+        onClick={(e) => {
+          if (e.target instanceof Element && e.target.closest('button')) setMenuOpen(false);
+        }}
+      >
         <button className={`${p.button} ${s.live} ${live ? p.active : ''}`} aria-pressed={live} onClick={() => setLive(!live)} title="Live Match Mode: свернуть панели, крупные кнопки этапов (Tab)">
           <Radio size={14} aria-hidden /> Live
         </button>
@@ -161,11 +189,11 @@ export function TopBar() {
           role="status"
           title={persistError ?? 'Стратегии сохраняются в этом браузере (IndexedDB)'}
         >
-          <SaveIcon size={13} aria-hidden /> {SAVE_LABEL[saveStatus]}
+          <SaveIcon size={13} aria-hidden /> <span className={s.actionLabel}>{SAVE_LABEL[saveStatus]}</span>
           {persistError && saveStatus !== 'error' ? ' (см. подсказку)' : ''}
         </span>
-        <button className={p.button} onClick={() => fileRef.current?.click()} title="Добавить стратегию из .json в библиотеку">
-          <Upload size={14} aria-hidden /> Импорт
+        <button className={p.button} onClick={() => fileRef.current?.click()} title="Добавить стратегию из .json в библиотеку" aria-label="Импорт">
+          <Upload size={14} aria-hidden /> <span className={s.actionLabel}>Импорт</span>
         </button>
         <input
           ref={fileRef}
@@ -179,12 +207,13 @@ export function TopBar() {
             if (file) void importJson(file);
           }}
         />
-        <button className={p.button} onClick={exportJson} title="Скачать текущую стратегию в .json">
-          <Download size={14} aria-hidden /> Экспорт
+        <button className={p.button} onClick={exportJson} title="Скачать текущую стратегию в .json" aria-label="Экспорт">
+          <Download size={14} aria-hidden /> <span className={s.actionLabel}>Экспорт</span>
         </button>
         <button className={p.button} onClick={() => void exportPng()} disabled={busy} title="Скачать карту текущего этапа в .png">
           <Image size={14} aria-hidden /> PNG
         </button>
+      </div>
       </div>
       {message && (
         <div className={`${s.toast} ${message.kind === 'error' ? s.toastError : ''}`} role={message.kind === 'error' ? 'alert' : 'status'}>

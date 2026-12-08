@@ -1,13 +1,13 @@
 .layout {
   display: grid;
   grid-template-columns: 220px 1fr 280px;
-  grid-template-rows: 48px 1fr 100px;
+  grid-template-rows: 48px minmax(0, 1fr) 100px;
   grid-template-areas:
     'top top top'
     'left center right'
     'bottom bottom bottom';
   height: 100vh;
-  min-width: 960px;
+  height: 100dvh;
 }
 
 /* Live Match Mode: боковые панели свёрнуты, вся площадь — карте */
@@ -18,4 +18,102 @@
     'top'
     'center'
     'bottom';
+}
+
+/* На десктопе обёртка панели «прозрачна» для сетки */
+.slot { display: contents; }
+.sheetHeader,
+.backdrop { display: none; }
+
+/* Узкий десктоп / планшет: панели уже */
+@media (max-width: 1200px) and (min-width: 901px) {
+  .layout:not(.live) { grid-template-columns: 200px 1fr 250px; }
+}
+
+/* Телефон: карта на весь экран, панели — шторки снизу */
+@media (max-width: 900px) {
+  .layout,
+  .live {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      'top'
+      'center'
+      'bottom'
+      'nav';
+  }
+
+  .slot {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: calc(52px + env(safe-area-inset-bottom));
+    z-index: 40;
+    display: flex;
+    flex-direction: column;
+    max-height: 72dvh;
+    background: var(--panel);
+    border-top: 1px solid var(--border);
+    border-radius: 14px 14px 0 0;
+    box-shadow: 0 -12px 32px rgb(0 0 0 / 0.5);
+    transform: translateY(calc(100% + 60px));
+    visibility: hidden;
+    transition: transform 0.22s ease, visibility 0s linear 0.22s;
+  }
+  .open {
+    transform: none;
+    visibility: visible;
+    transition: transform 0.22s ease;
+  }
+  .slot > aside {
+    flex: 1;
+    min-height: 0;
+    border: 0;
+    overscroll-behavior: contain;
+  }
+  /* заголовки LAYERS / PROPERTIES дублируют шапку шторки */
+  .slot > aside > h2:first-child { display: none; }
+
+  .sheetHeader {
+    position: relative;
+    display: flex;
+    align-items: center;
+    padding: 14px 12px 8px 16px;
+    border-bottom: 1px solid var(--border);
+  }
+  .handle {
+    position: absolute;
+    top: 5px;
+    left: 50%;
+    width: 36px;
+    height: 4px;
+    margin-left: -18px;
+    border-radius: 2px;
+    background: var(--border);
+  }
+  .sheetTitle { flex: 1; font-weight: 600; font-size: 15px; }
+  .sheetClose {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    color: var(--text-muted);
+    cursor: pointer;
+  }
+
+  .backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 39;
+    background: rgb(1 4 9 / 0.45);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slot,
+  .open { transition: none; }
 }
