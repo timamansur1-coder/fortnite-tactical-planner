@@ -75,6 +75,13 @@ export interface MapAnnotation {
   category: AnnotationCategory;
 }
 
+/** Траектория боевого автобуса: точка входа, точка выхода и показ коридора планирования высадки. */
+export interface BusPath {
+  start: NormalizedPoint;
+  end: NormalizedPoint;
+  showCorridor: boolean;
+}
+
 /** Снимок одного этапа таймлайна. */
 export interface StageSnapshot {
   placements: PlayerPlacement[];
@@ -83,6 +90,8 @@ export interface StageSnapshot {
   annotations: MapAnnotation[];
   /** Круги зон шторма. В файлах v0.1 поля нет — при чтении подставляется []. */
   stormCircles: StormCircle[];
+  /** Путь боевого автобуса (инструмент Bus Path). В файлах до v0.4 поля нет — при чтении подставляется null. */
+  busPath: BusPath | null;
   /** «План этапа»: тайминги, условия ротации, задачи команды. */
   notes: string;
 }

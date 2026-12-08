@@ -111,7 +111,7 @@ describe('setPhaseNotes', () => {
 describe('summaries', () => {
   it('counts content and ignores placements of players not in the roster', () => {
     const s = filled();
-    expect(phaseSummary(s, 'landing')).toEqual({ placed: 2, players: 4, routes: 1, zones: 1, annotations: 1, storms: 0, hasNotes: false });
+    expect(phaseSummary(s, 'landing')).toEqual({ placed: 2, players: 4, routes: 1, zones: 1, annotations: 1, storms: 0, hasBus: false, hasNotes: false });
     expect(phaseSummary(s, 'looting')).toMatchObject({ placed: 0, hasNotes: true });
     const ghost = placePlayer(s, 'landing', 'gone', { x: 1, y: 1 });
     expect(phaseSummary(ghost, 'landing').placed).toBe(2);

@@ -15,7 +15,7 @@ import { copyWholePhaseFromPrevious, hasMapContent, phaseSummary } from './timel
 import { cloneWithNewIds } from './strategyLibrary';
 import { parseStrategyFile, serializeStrategy, validateStrategy } from './strategyIo';
 import { MAX_ROUTE_POINTS } from './limits';
-import { STAGES, STORM_PRESETS } from './constants';
+import { STAGES } from './constants';
 
 /** Тесты v0.2: правка вершин маршрута, круги шторма, совместимость с файлами v0.1. */
 
@@ -74,11 +74,6 @@ describe('круги шторма', () => {
     s = removeStorm(s, 'landing', 's1', 3);
     expect(s.stages.landing.stormCircles).toEqual([]);
     expect(hasMapContent(s.stages.landing)).toBe(false);
-  });
-
-  it('пресеты: 8 зон, радиусы убывают и укладываются в сетку', () => {
-    expect(STORM_PRESETS.map((z) => z.phase)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
-    for (let i = 1; i < STORM_PRESETS.length; i++) expect(STORM_PRESETS[i]!.radius).toBeLessThan(STORM_PRESETS[i - 1]!.radius);
   });
 
   it('копирование этапа и клонирование стратегии дают кругам новые id и отдельные точки', () => {

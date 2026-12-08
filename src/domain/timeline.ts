@@ -61,6 +61,7 @@ export function copyWholePhaseFromPrevious(
     zones: src.zones.map((z) => ({ ...z, id: newId(), center: pt(z.center) })),
     annotations: src.annotations.map((a) => ({ ...a, id: newId(), position: pt(a.position) })),
     stormCircles: src.stormCircles.map((c) => ({ ...c, id: newId(), center: pt(c.center) })),
+    busPath: src.busPath && { ...src.busPath, start: pt(src.busPath.start), end: pt(src.busPath.end) },
     notes: s.stages[stage].notes,
   };
   return withStage(s, stage, snap, now);
@@ -71,7 +72,7 @@ export const setPhaseNotes = (s: Strategy, stage: StageId, notes: string, now: n
 
 /** Есть ли на этапе что-то на карте (для подтверждения перед заменой). */
 export const hasMapContent = (snap: StageSnapshot): boolean =>
-  snap.placements.length + snap.routes.length + snap.zones.length + snap.annotations.length + snap.stormCircles.length > 0;
+  snap.placements.length + snap.routes.length + snap.zones.length + snap.annotations.length + snap.stormCircles.length > 0 || snap.busPath !== null;
 
 export interface PhaseSummary {
   placed: number;
@@ -80,6 +81,7 @@ export interface PhaseSummary {
   zones: number;
   annotations: number;
   storms: number;
+  hasBus: boolean;
   hasNotes: boolean;
 }
 
@@ -94,6 +96,7 @@ export function phaseSummary(s: Strategy, stage: StageId): PhaseSummary {
     zones: snap.zones.length,
     annotations: snap.annotations.length,
     storms: snap.stormCircles.length,
+    hasBus: snap.busPath !== null,
     hasNotes: snap.notes.trim().length > 0,
   };
 }

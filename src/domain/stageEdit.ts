@@ -1,5 +1,6 @@
 import {
   NORMALIZED_MAX,
+  type BusPath,
   type ControlZone,
   type MapAnnotation,
   type NormalizedPoint,
@@ -12,6 +13,7 @@ import {
 import { clampNormalized } from '../utils/coordinates';
 import { MIN_ZONE_RADIUS, STORM_PHASE_MAX } from './constants';
 import { MAX_ROUTE_POINTS } from './limits';
+import { reverseBus } from './busPath';
 
 /**
  * Чистые операции над тактическими элементами одного этапа стратегии.
@@ -179,3 +181,28 @@ export function finalizeRoutePoints(points: NormalizedPoint[], minDist: number):
   }
   return out.length >= 2 ? out : null;
 }
+
+// ── Путь боевого автобуса ────────────────────────────────
+const sameBusEnds = (b: BusPath): boolean => b.start.x === b.end.x && b.start.y === b.end.y;
+
+/** Задать/заменить путь автобуса; null — убрать. Нулевая длина (начало = конец) не принимается — стратегия не меняется. */
+export function setBusPath(s: Strategy, stage: StageId, path: BusPath | null, now = Date.now()): Strategy {
+  const next = path && { ...path, start: clampNormalized(path.start), end: clampNormalized(path.end) };
+  if (next && sameBusEnds(next)) return s;
+  return withStage(s, stage, (snap) => ({ ...snap, busPath: next }), now);
+}
+
+const withBus = (s: Strategy, stage: StageId, fn: (b: BusPath) => BusPath, now: number): Strategy => {
+  const b = s.stages[stage].busPath;
+  return b ? setBusPath(s, stage, fn(b), now) : s;
+};
+
+/** Сдвинуть начало или конец линии автобуса. */
+export const moveBusPoint = (s: Strategy, stage: StageId, which: 'start' | 'end', p: NormalizedPoint, now = Date.now()): Strategy =>
+  withBus(s, stage, (b) => ({ ...b, [which]: p }), now);
+
+/** Развернуть направление полёта. */
+export const reverseBusPath = (s: Strategy, stage: StageId, now = Date.now()): Strategy => withBus(s, stage, reverseBus, now);
+
+export const setBusCorridor = (s: Strategy, stage: StageId, showCorridor: boolean, now = Date.now()): Strategy =>
+  withBus(s, stage, (b) => ({ ...b, showCorridor }), now);

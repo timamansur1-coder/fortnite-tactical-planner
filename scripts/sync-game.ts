@@ -1,5 +1,5 @@
 /**
- * npm run sync:game [-- --paks <папка Paks>] [--map <корень карты>] [--dry-run] [--out public/data/objects.json]
+ * npm run sync:game [-- --paks <папка Paks>] [--map <корень карты>] [--dry-run] [--out public/data/objects.json] [--only objects|storm]
  *
  * Полный цикл без FModel: локальные паки Fortnite → public/data/objects.json.
  *  1) .NET SDK в .tools/dotnet (если нет — официальный zip Microsoft, проверка SHA-512);
@@ -7,15 +7,19 @@
  *  3) AES-ключи (fortnite-api.com/v2/aes) — каждый раз; маппинги .usmap (uedb.dev) — кэш по версии сборки;
  *  4) поиск острова: карта World Partition, у которой сундуки стоят у крупных POI из /v1/map (кэш по сборке);
  *  5) выгрузка спавнеров с мировыми координатами → разбор и калибровка (scripts/lib/writeDataset.ts).
+ *  6) фазы шторма 1–12 (Battle Royale и Competitive/Showdown): GameData плейлиста → CurveTable → public/data/storm-phases.json.
+ * Без установленной игры скрипт оставляет уже лежащие в репозитории файлы (они и есть запасной вариант) и завершается с кодом 0.
  * Инструкция — docs/DATA_SYNC.md.
  * shortcut: только Windows (dotnet.exe, tar.exe из System32, путь Epic Games) — для другой ОС поправить пути.
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { classFilterPattern, classRule } from '../src/domain/spawnParser';
+import { POI_CALIBRATION } from '../src/config/mapConfig';
+import { buildStormPhases, parseStormPhases, type StormPhasesFile, type StormProfile, type StormProfileId } from '../src/domain/stormPhases';
 import type { ApiPoi } from '../src/types';
 import { fetchMap, writeDatasetFromFiles } from './lib/writeDataset';
 
@@ -36,25 +40,32 @@ const MAPPINGS_URL = 'https://uedb.dev/svc/api/v1/fortnite/mappings';
 /** Отбор сундуков для поиска острова (быстрее полной выгрузки). */
 const CLASS_FILTER_CHEST = String.raw`^(Tiered_Chest_Athena|AlwaysSpawn_\w*Chest)`;
 
+type Only = 'all' | 'objects' | 'storm';
+
 interface Args {
   paks: string;
   map: string | null;
   out: string;
+  stormOut: string;
   dryRun: boolean;
+  only: Only;
 }
 
 function parseArgs(argv: string[]): Args {
-  const a: Args = { paks: process.env.FORTNITE_PAKS ?? DEFAULT_PAKS, map: null, out: 'public/data/objects.json', dryRun: false };
+  const a: Args = { paks: process.env.FORTNITE_PAKS ?? DEFAULT_PAKS, map: null, out: 'public/data/objects.json', stormOut: 'public/data/storm-phases.json', dryRun: false, only: 'all' };
   for (let i = 0; i < argv.length; i++) {
     const v = argv[i]!;
     if (v === '--dry-run') a.dryRun = true;
-    else if (v === '--paks' || v === '--map' || v === '--out') {
+    else if (v === '--paks' || v === '--map' || v === '--out' || v === '--only') {
       const next = argv[++i];
       if (!next) throw new Error(`после ${v} нужно значение`);
       if (v === '--paks') a.paks = next;
       else if (v === '--map') a.map = next;
-      else a.out = next;
-    } else throw new Error(`неизвестный параметр ${v}. Использование: npm run sync:game -- [--paks путь] [--map корень карты] [--out путь] [--dry-run]`);
+      else if (v === '--only') {
+        if (next !== 'objects' && next !== 'storm') throw new Error('--only: objects или storm');
+        a.only = next;
+      } else a.out = next;
+    } else throw new Error(`неизвестный параметр ${v}. Использование: npm run sync:game -- [--paks путь] [--map корень карты] [--out путь] [--only objects|storm] [--dry-run]`);
   }
   return a;
 }
@@ -221,13 +232,61 @@ async function detectMap(keys: { build: string; aes: string; usmap: string }, pa
   return best.root;
 }
 
+/** Плейлисты, из чьего GameData берутся фазы. Competitive — Showdown (Arena), build-режим; Ranked/FNCS-плейлистов с отдельной таблицей в паках не проверялось. */
+const STORM_PLAYLISTS: { id: StormProfileId; label: string; playlist: string }[] = [
+  { id: 'br', label: 'Battle Royale', playlist: '/BRPlaylists/Athena/Playlists/Playlist_DefaultSolo' },
+  { id: 'competitive', label: 'Competitive (Showdown)', playlist: '/BRPlaylists/Athena/Playlists/Showdown/Playlist_ShowdownAlt_Solo' },
+];
+
+function dump(keys: { aes: string; usmap: string }, paks: string, asset: string, name: string): unknown {
+  const file = join(CACHE, `dump-${name}.json`);
+  runCli(keys, paks, ['--mode', 'dump', '--asset', asset, '--out', file]);
+  return JSON.parse(readFileSync(file, 'utf8'));
+}
+
+async function syncStorm(keys: { build: string; aes: string; usmap: string }, paks: string, out: string, dryRun: boolean): Promise<void> {
+  step('Фазы шторма');
+  if (!POI_CALIBRATION) throw new Error('нет калибровки POI — нечем перевести см UE в сетку');
+  const gridPerCm = Math.round(((POI_CALIBRATION.ax + POI_CALIBRATION.by) / 2) * 1e7) / 1e7;
+  const profiles: StormProfile[] = STORM_PLAYLISTS.map((p) => {
+    const pl = dump(keys, paks, p.playlist, `playlist-${p.id}`);
+    const props = Array.isArray(pl) && isObj(pl[0]) && isObj(pl[0].Properties) ? pl[0].Properties : null;
+    const gd = props && isObj(props.GameData) ? props.GameData.AssetPathName : null;
+    if (typeof gd !== 'string') throw new Error(`в плейлисте ${p.playlist} нет GameData`);
+    const gameData = gd.replace(/\.[^./]+$/, ''); // /Game/Path/Name.Name → /Game/Path/Name
+    const table = dump(keys, paks, gameData, `gamedata-${p.id}`);
+    const rows = Array.isArray(table) && isObj(table[0]) && isObj(table[0].Rows) ? table[0].Rows : null;
+    if (!rows) throw new Error(`${gameData}: нет Rows`);
+    console.log(`  ${p.label}: ${gameData}`);
+    return { id: p.id, label: p.label, playlist: p.playlist, gameData, phases: buildStormPhases(rows, gridPerCm) };
+  });
+  const file: StormPhasesFile = { schemaVersion: 1, build: keys.build, gridPerCm, profiles };
+  parseStormPhases(file); // та же проверка, что в приложении
+  if (dryRun) return console.log('  --dry-run: storm-phases.json не записан');
+  const target = resolve(ROOT, out);
+  mkdirSync(dirname(target), { recursive: true });
+  writeFileSync(`${target}.tmp`, JSON.stringify(file, null, 1).replace(/\n\s{3,}/g, ' ').replace(/\n\s*([\]}])/g, ' $1') + '\n');
+  renameSync(`${target}.tmp`, target);
+  console.log(`  → ${out}`);
+}
+
 async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2));
-  if (!existsSync(args.paks)) throw new Error(`нет папки ${args.paks}. Укажите --paks или переменную FORTNITE_PAKS`);
+  const wantObjects = args.only !== 'storm';
+  const wantStorm = args.only !== 'objects';
+  if (!existsSync(args.paks)) {
+    // запасной вариант: файлы, уже лежащие в репозитории
+    const missing = [wantObjects ? args.out : null, wantStorm ? args.stormOut : null].filter((f): f is string => f !== null && !existsSync(resolve(ROOT, f)));
+    if (missing.length) throw new Error(`нет папки ${args.paks} и нет файлов: ${missing.join(', ')}. Укажите --paks или переменную FORTNITE_PAKS`);
+    console.log(`Игра не найдена (${args.paks}) — оставляю файлы из репозитория (запасной вариант), ничего не меняю.`);
+    return;
+  }
   await ensureSdk();
   ensureCue4Parse();
   buildCli();
   const keys = await prepareKeys(args.paks);
+  if (wantStorm) await syncStorm(keys, args.paks, args.stormOut, args.dryRun);
+  if (!wantObjects) return;
   const root = args.map ?? (await detectMap(keys, args.paks));
   step(`Выгрузка спавнеров: ${root}`);
   const spawnsFile = join(CACHE, 'spawns.json');

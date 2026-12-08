@@ -9,3 +9,13 @@
   height: 100vh;
   min-width: 960px;
 }
+
+/* Live Match Mode: боковые панели свёрнуты, вся площадь — карте */
+.live {
+  grid-template-columns: 1fr;
+  grid-template-rows: 48px minmax(0, 1fr) auto;
+  grid-template-areas:
+    'top'
+    'center'
+    'bottom';
+}

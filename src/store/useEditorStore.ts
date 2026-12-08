@@ -22,7 +22,8 @@ import type {
 import { createEmptyStrategy, resizePlayers } from '../domain/strategy';
 import * as edit from '../domain/stageEdit';
 import * as timeline from '../domain/timeline';
-import { DEFAULT_ZONE_RADIUS, STORM_COLORS, STORM_LABELS, STORM_PRESETS } from '../domain/constants';
+import { DEFAULT_ZONE_RADIUS, STORM_COLORS, STORM_LABELS } from '../domain/constants';
+import { stormRadiusFor } from './useStormPhasesStore';
 import { emptyHistory, record, redo as redoHistory, undo as undoHistory, type History } from '../domain/history';
 
 export interface RouteSettings {
@@ -58,6 +59,9 @@ interface EditorState {
   activeTool: EditorTool;
   layers: LayerVisibility;
   authoringMode: boolean;
+  /** Live Match Mode: свёрнутые панели, крупные кнопки этапов и инструментов — для игры на втором мониторе/планшете. */
+  liveMode: boolean;
+  setLiveMode: (on: boolean) => void;
   /** Тип объекта, который добавляет клик в режиме разметки. */
   authoringType: MapObjectType;
   selectedObjectId: string | null;
@@ -123,6 +127,14 @@ interface EditorState {
   addAnnotation: (position: NormalizedPoint) => string;
   updateAnnotation: (id: string, patch: Partial<Omit<MapAnnotation, 'id'>>) => void;
   deleteSelection: () => void;
+  /** Первая точка строящегося пути автобуса (инструмент Bus Path, 2 клика). */
+  busDraft: NormalizedPoint | null;
+  /** Клик инструмента Bus Path: 1-й — вход, 2-й — выход (пересоздаёт путь). minDist — минимальная длина (ед. сетки). Возвращает true, если путь задан. */
+  clickBus: (p: NormalizedPoint, minDist: number) => boolean;
+  moveBusPoint: (which: 'start' | 'end', p: NormalizedPoint) => void;
+  reverseBus: () => void;
+  setBusCorridor: (show: boolean) => void;
+  clearBus: () => void;
 }
 
 const touch = (s: Strategy, patch: Partial<Strategy>): Strategy => ({ ...s, ...patch, updatedAt: Date.now() });
@@ -146,6 +158,7 @@ function restore(st: EditorState, history: History<HistoryEntry>, entry: History
     activeStage: entry.stage,
     selection: null,
     routeDraft: null,
+    busDraft: null,
     routeSettings: ownerAlive ? st.routeSettings : { ...st.routeSettings, playerId: null },
   };
 }
@@ -164,15 +177,19 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     vehicle: true,
     zones: true,
     storm: true,
+    bus: true,
     routes: true,
     annotations: true,
     transitions: true,
   },
   authoringMode: false,
+  liveMode: false,
+  setLiveMode: (liveMode) => set(liveMode ? { liveMode, authoringMode: false, selectedObjectId: null } : { liveMode }),
   authoringType: 'chest',
   selectedObjectId: null,
   selection: null,
   routeDraft: null,
+  busDraft: null,
   routeSettings: { playerId: null, kind: 'rotation', style: 'solid' },
   zoneSettings: { radius: DEFAULT_ZONE_RADIUS, style: 'dashed' },
   stormSettings: { phase: 1, label: STORM_LABELS[0], color: STORM_COLORS[0] },
@@ -203,6 +220,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       activeStage: 'landing',
       selection: null,
       routeDraft: null,
+      busDraft: null,
       routeSettings: { ...st.routeSettings, playerId: null },
     })),
   setStatus: (status) => set((st) => commit(st, touch(st.strategy, { status }))),
@@ -227,12 +245,12 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       ),
     ),
   // Смена этапа/инструмента сбрасывает выделение и черновик: они относятся к прежнему контексту.
-  setActiveStage: (activeStage) => set({ activeStage, selection: null, routeDraft: null }),
-  setActiveTool: (activeTool) => set({ activeTool, selection: null, routeDraft: null }),
+  setActiveStage: (activeStage) => set({ activeStage, selection: null, routeDraft: null, busDraft: null }),
+  setActiveTool: (activeTool) => set({ activeTool, selection: null, routeDraft: null, busDraft: null }),
   toggleLayer: (layer) => set((st) => ({ layers: { ...st.layers, [layer]: !st.layers[layer] } })),
   // Разметка и тактика не пересекаются: вход в разметку снимает тактическое выделение, выход — выделение объекта.
   setAuthoringMode: (authoringMode) =>
-    set(authoringMode ? { authoringMode, selection: null, routeDraft: null } : { authoringMode, selectedObjectId: null }),
+    set(authoringMode ? { authoringMode, selection: null, routeDraft: null, busDraft: null } : { authoringMode, selectedObjectId: null }),
   setAuthoringType: (authoringType) => set({ authoringType }),
   selectObject: (selectedObjectId) => set({ selectedObjectId }),
 
@@ -288,7 +306,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
   addStorm: (center) => {
     const st = get();
     const { phase, label, color } = st.stormSettings;
-    const radius = STORM_PRESETS.find((x) => x.phase === phase)?.radius ?? DEFAULT_ZONE_RADIUS;
+    const radius = stormRadiusFor(phase) ?? DEFAULT_ZONE_RADIUS;
     const circle: StormCircle = { id: crypto.randomUUID(), center, radius, phase, label, color };
     set(commit(st, edit.addStorm(st.strategy, st.activeStage, circle)));
     return circle.id;
@@ -317,6 +335,22 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
   },
   updateAnnotation: (id, patch) =>
     set((st) => commit(st, edit.updateAnnotation(st.strategy, st.activeStage, id, patch), `annotation:${id}:${Object.keys(patch).join()}`)),
+  clickBus: (p, minDist) => {
+    const st = get();
+    const a = st.busDraft;
+    if (!a) {
+      set({ busDraft: p });
+      return false;
+    }
+    if (Math.hypot(p.x - a.x, p.y - a.y) < minDist) return false; // второй клик почти там же — ждём другую точку
+    const keep = st.strategy.stages[st.activeStage].busPath?.showCorridor ?? true;
+    set({ ...commit(st, edit.setBusPath(st.strategy, st.activeStage, { start: a, end: p, showCorridor: keep })), busDraft: null, selection: { kind: 'bus', id: 'bus' } });
+    return true;
+  },
+  moveBusPoint: (which, p) => set((st) => commit(st, edit.moveBusPoint(st.strategy, st.activeStage, which, p), `bus:${which}`)),
+  reverseBus: () => set((st) => commit(st, edit.reverseBusPath(st.strategy, st.activeStage))),
+  setBusCorridor: (show) => set((st) => commit(st, edit.setBusCorridor(st.strategy, st.activeStage, show))),
+  clearBus: () => set((st) => ({ ...commit(st, edit.setBusPath(st.strategy, st.activeStage, null)), selection: st.selection?.kind === 'bus' ? null : st.selection })),
   deleteSelection: () =>
     set((st) => {
       const sel = st.selection;
@@ -332,7 +366,9 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
               ? edit.removeZone(s, stage, sel.id)
               : sel.kind === 'storm'
                 ? edit.removeStorm(s, stage, sel.id)
-                : edit.removeAnnotation(s, stage, sel.id);
+                : sel.kind === 'bus'
+                  ? edit.setBusPath(s, stage, null)
+                  : edit.removeAnnotation(s, stage, sel.id);
       return { ...commit(st, strategy), selection: null };
     }),
 }));

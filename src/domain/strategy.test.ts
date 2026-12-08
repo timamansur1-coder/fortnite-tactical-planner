@@ -35,6 +35,6 @@ describe('createEmptyStrategy', () => {
     const s = createEmptyStrategy('trio', 1);
     expect(s.players).toHaveLength(3);
     expect(Object.keys(s.stages)).toEqual(STAGES.map((st) => st.id));
-    expect(s.stages.landing).toEqual({ placements: [], routes: [], zones: [], annotations: [], stormCircles: [], notes: '' });
+    expect(s.stages.landing).toEqual({ placements: [], routes: [], zones: [], annotations: [], stormCircles: [], busPath: null, notes: '' });
   });
 });

@@ -28,6 +28,7 @@ export const LAYERS: { id: LayerId; label: string }[] = [
   { id: 'vehicle', label: 'Транспорт' },
   { id: 'zones', label: 'Зоны' },
   { id: 'storm', label: 'Зоны шторма' },
+  { id: 'bus', label: 'Путь автобуса' },
   { id: 'routes', label: 'Маршруты' },
   { id: 'annotations', label: 'Заметки' },
   { id: 'transitions', label: 'Переходы с прошл. этапа' },
@@ -39,6 +40,7 @@ export const TOOLS: { id: EditorTool; label: string }[] = [
   { id: 'zone', label: 'Zone' },
   { id: 'annotation', label: 'Annotation' },
   { id: 'storm', label: 'Storm' },
+  { id: 'bus', label: 'Bus Path' },
 ];
 
 /** Контрастная тактическая палитра; первые 4 — цвета игроков по умолчанию по слотам. */
@@ -58,20 +60,6 @@ export const ANNOTATION_CATEGORIES: { id: AnnotationCategory; label: string; col
   { id: 'regroup', label: 'Сбор', color: '#10B981', glyph: 'R' },
 ];
 
-/**
- * Пресеты кругов шторма: радиусы в единицах сетки 0..10000.
- * Приблизительные значения из задания пользователя (v0.2), НЕ официальные данные Epic — правьте под сезон.
- */
-export const STORM_PRESETS: { phase: number; label: string; radius: number }[] = [
-  { phase: 1, label: 'Zone 1', radius: 2200 },
-  { phase: 2, label: 'Zone 2', radius: 1650 },
-  { phase: 3, label: 'Zone 3', radius: 1200 },
-  { phase: 4, label: 'Zone 4', radius: 850 },
-  { phase: 5, label: 'Zone 5', radius: 600 },
-  { phase: 6, label: 'Zone 6', radius: 420 },
-  { phase: 7, label: 'Zone 7 (Moving)', radius: 280 },
-  { phase: 8, label: 'Zone 8', radius: 180 },
-];
 export const STORM_PHASE_MAX = 12;
 /** Неоново-фиолетовый и белый — тактическая обводка шторма. */
 export const STORM_COLORS = ['#C084FC', '#FFFFFF'] as const;

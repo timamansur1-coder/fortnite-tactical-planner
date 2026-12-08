@@ -1,7 +1,7 @@
 import type { GameMode, Player, StageId, StageSnapshot, Strategy } from '../types';
 import { PLAYER_COLORS, PLAYER_ROLES, STAGES, playerCountForMode } from './constants';
 
-export const emptySnapshot = (): StageSnapshot => ({ placements: [], routes: [], zones: [], annotations: [], stormCircles: [], notes: '' });
+export const emptySnapshot = (): StageSnapshot => ({ placements: [], routes: [], zones: [], annotations: [], stormCircles: [], busPath: null, notes: '' });
 
 function defaultPlayer(index: number): Player {
   return {

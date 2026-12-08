@@ -1,7 +1,7 @@
 # PROJECT_CONTEXT — Fortnite Tactical Planner
 
 > Снимок текущего состояния. Обновляется **перезаписью** (см. `CLAUDE.md`). Архитектура и форматы — `docs/SPEC.md`.
-> Актуально на: 2026-12-07 — **v0.3 часть 2 завершена**: `npm run sync:game` извлекает реальные объекты (2164 шт.) из локальных паков Fortnite 44.00 в `public/data/objects.json`.
+> Актуально на: 2026-12-08 — **v0.4 завершена**: фазы шторма из паков (`public/data/storm-phases.json`), инструмент Bus Path, Live Match Mode, touch-пан/pinch; проверено, что цепочка трансформаций сундуков извлекается верно.
 
 ## 1. Суть
 Локальное веб-приложение (без бэкенда) для тактических схем соревновательного Fortnite (Ranked / FNCS): карта, база игровых объектов, размеченная вручную, стратегии с игроками/маршрутами/зонами/заметками по этапам матча.
@@ -19,10 +19,12 @@ React 18.3 + TypeScript (strict) + Vite 8 · CSS Modules (`src/styles/theme.css`
 - **База объектов:** `useMapObjectsStore`, ключ `ftp:map-objects:<mapId>` (`MAP_ID = 'br-current'`). MOCK_SAMPLE (5 шт., без `vehicle`) — только если ключа нет.
 - **Датасет объектов** `public/data/objects.json` (`MapObjectsDataset`: 1177 сундуков, 863 ящика патронов, 124 машины; Fortnite 44.00, остров `Vega_Terrain`) — после чтения IndexedDB `syncObjectsDataset` подгружает его, если в нём есть реальные (не MOCK) объекты и локальная база пуста/только MOCK или файл новее последней правки и прошлого датасета; своя база перед заменой → ключ `…:backup-<время>`. Метаданные — `ftp:map-objects-meta:<mapId>`; сигнатура = текущей → зелёная плашка «База актуальна», ≠ → жёлтая «Карта обновилась — база объектов устарела». Собирается `npm run sync:game` (`docs/DATA_SYNC.md`).
 - **sync:game:** ключи AES (fortnite-api.com) + маппинги (uedb.dev, кэш по сборке) → C#-утилита `scripts/cue4parse-cli` (CUE4Parse): остров ищется по сундукам у POI из API, выгружаются ячейки World Partition + EDL-слои; мировая позиция = `RelativeLocation` корневого компонента по цепочке `AttachParent` → `spawnParser` (реальные классы, пропы из `/Props/` отсекаются) → калибровка → атомарная запись.
+- **Live Match Mode** (`liveMode` в `useEditorStore`, Tab или кнопка «Live»): прячет боковые панели и таймлайн, внизу `LiveBar` (план этапа, этапы 01–06, B/S/R, фазы шторма 1–12; кнопки ≥ 44 px). Горячие клавиши по `e.code` вне полей ввода и вне разметки: B/S/R — инструмент (повтор — Select), 1–6 — этап, Tab — Live, короткий Space — камера на активную зону (`domain/liveFocus.ts`). Touch: pointer-события на контейнере карты (1 палец — пан, 2 — pinch), `touch-action: none`.
 - **Рендер объектов:** viewport culling (`visibleGridRect` + `cullToRect`, запас 40 px); вне разметки все маркеры — один Konva `Shape` с `sceneFunc` без событий и теней; в разметке — узел на объект. LOD по зуму (`objectLod`): < 120% — цветные точки 5–7 px, 120–220% — спрайты 14–18 px, > 220% — спрайты 20–24 px. Спрайты 64×64 рисуются программно один раз (`gameObjectSprites.ts`, без картинок и сети), на карте — `drawImage`; редкий сундук = `chest` с подписью «Редкий сундук» (синий).
 - **Стратегии:** библиотека в `useStrategyLibraryStore` (ключи `ftp:strategies`, `ftp:active-strategy-id`), открытая — в `useEditorStore`; правки сразу попадают в библиотеку, запись в IndexedDB — с задержкой 400 мс. Порча данных → копия `ftp:strategies:corrupt-<время>`; ошибка чтения или копии → без записи. Все правки этапа — чистые функции `domain/stageEdit.ts`.
 - **Undo/Redo:** `domain/history.ts` (30 шагов); все правки стратегии в `useEditorStore` идут через `commit()`; правки с одним ключом чаще 1 с (набор текста, перетаскивание, ползунок) — один шаг; шаг помнит этап и при отмене переключает на него; `loadStrategy` очищает историю.
-- **Круги шторма** `StageSnapshot.stormCircles` — обязательное поле; для данных v0.1 `[]` подставляет только `validateStrategy` (IndexedDB и импорт), `schemaVersion` остался 1. Пресеты радиусов — приблизительные из задания, не данные Epic.
+- **Круги шторма** `StageSnapshot.stormCircles` и **путь автобуса** `StageSnapshot.busPath: BusPath | null` — обязательные поля; для данных v0.1 (`[]`) и до v0.4 (`null`) их подставляет только `validateStrategy` (IndexedDB и импорт), `schemaVersion` остался 1. Автобус хранится на уровне этапа (копируется/клонируется вместе с этапом, Undo через `commit()`).
+- **Фазы шторма** — реальные данные: `sync:game` берёт `GameData` плейлиста (BR: `Playlist_DefaultSolo`, Competitive: `Playlist_ShowdownAlt_Solo`) → CurveTable `Default.SafeZone.{Radius,WaitTime,ShrinkTime,Damage}` (интерполяция по строке: Constant/Linear) → `public/data/storm-phases.json` (см, м, сетка, ожидание, сужение, урон ×100). Файл в репозитории — он же запасной вариант без игры. Приложение грузит его при старте (`useStormPhasesStore`), строгая проверка `parseStormPhases`. Если файла нет — радиус задаётся вручную.
 - **Импорт стратегии** всегда добавляет копию с новыми id (`cloneWithNewIds`), ничего не затирает; одна функция `validateStrategy` проверяет и файлы, и данные из IndexedDB.
 - **PNG:** вся карта активного этапа через Konva `toDataURL` (`pixelRatio` 2, сторона ≤ 4096), без выделения и черновика.
 - **Сборка:** konva и react вынесены в отдельные чанки (`vite.config.ts`), каждый < 500 kB — сборка без предупреждений.
@@ -53,6 +55,13 @@ src/domain/mapSignature.ts    сигнатура карты (общая для �
 src/domain/objectsDataset.ts  проверка датасета и метаданных, shouldApplyDataset, isDatasetStale
 src/domain/spawnParser.ts     CLASS_RULES (реальные классы 44.00, label «Редкий сундук»), classRule (отсекает /Props/), classFilterPattern, extractSpawns, spawnsToObjects, buildDataset
 src/domain/limits.ts          MAX_ROUTE_POINTS, MAX_STAGE_ITEMS
+src/domain/stormPhases.ts     фазы шторма: evalCurve, buildStormPhases, parseStormPhases, phaseCircleRadius
+src/domain/busPath.ts         геометрия автобуса: направление, разворот, стрелки, коридор
+src/domain/liveFocus.ts       activeFocus: куда вести камеру по Space
+public/data/storm-phases.json фазы 1–12 для профилей br и competitive (собирает sync:game)
+src/store/useStormPhasesStore.ts  загрузка storm-phases.json, активный профиль, stormRadiusFor
+src/components/BusPathLayer.tsx   слой автобуса (линия, стрелки, коридор, ручки концов)
+src/components/LiveBar.tsx        нижняя панель Live Match Mode
 src/domain/strategy.ts        создание стратегии, подгонка состава под режим
 src/domain/stageEdit.ts       CRUD игроков/маршрутов/зон/кругов шторма/заметок, вершины маршрута (move/insert/remove, segmentMidpoints), actionLabel, pruneMissingPlayers, finalizeRoutePoints
 src/domain/timeline.ts        порядок этапов, копирование позиций/всего этапа, план этапа, счётчики, переходы
@@ -76,7 +85,7 @@ src/components/StrategyManager.tsx   модальное окно библиот�
 src/components/mapExport.ts          регистрация Konva Stage и снимок PNG
 src/components/                LayersPanel (+поиск POI, плашка «База актуальна»/«устарела», сообщения датасета, AuthoringPanel)
 ```
-Тесты рядом с кодом: `*.test.ts` (166 шт., 16 файлов; v0.2 — `history`, `useEditorStore`, `v02`, `pois`; v0.3 — `v03`, в т.ч. разбор настоящих записей выгрузки Vega).
+Тесты рядом с кодом: `*.test.ts` (190 шт., 19 файлов; v0.4 — `v04`, `stormPhases`, `liveFocus`; v0.2 — `history`, `useEditorStore`, `v02`, `pois`; v0.3 — `v03`, в т.ч. разбор настоящих записей выгрузки Vega).
 
 ## 5. Статус этапов
 | Этап | Содержание | Статус |
@@ -91,6 +100,7 @@ src/components/                LayersPanel (+поиск POI, плашка «Ба
 | v0.3-1 | mapSignature и проверка калибровки, датасет объектов + автозагрузка + бейдж устаревания, culling и быстрый рендер, CLI sync:spawns | ✅ (проверено в браузере) |
 | v0.3-2 | `sync:game`: извлечение объектов из локальных паков без FModel, реальная база 2164 объекта, плашка «База актуальна» | ✅ (проверено в браузере на 2 POI) |
 | v0.3-3 | спрайты объектов, LOD по зуму, порядок слоёв POI | ✅ (браузер: обзор 103%, зум 287%, PNG; разметка не проверялась) |
+| v0.4 | фазы шторма из паков, Bus Path, Live Match Mode + горячие клавиши + touch; разбор смещения сундуков | ✅ (браузер: автобус, шторм, Live, Tab/B/S/3/Space; touch и точность сундуков ≤ 2 px не проверены) |
 
 Следующих этапов в плане нет — их содержание задаёт пользователь.
 
@@ -110,6 +120,10 @@ src/components/                LayersPanel (+поиск POI, плашка «Ба
 - Радиус круга шторма меняется в панели (пресет или поле), ручки радиуса на холсте нет.
 - 3000 объектов (замер в браузере, 1440×900): пан при 100% зума (все на экране) ≈ 19 мс/кадр, при 57% ≈ 16 мс, при 405% ≈ 6 мс; в режиме разметки при 100% ≈ 21 мс (узел на объект, culling на «вписать» не помогает).
 - База 44.00: напольного лута, торговых автоматов и NPC на острове нет (лут — только разминочный вне карты; автоматы — декоративные пропы; NPC-классов нет) → 0. Сундуки событий/хранилищ с замками не берутся.
+- **Сундуки vs постройки:** извлечение корректно (у всех 1181 сундука цепочка = один компонент, шаблон/absolute/Level Instance не влияют; CLI теперь всё равно учитывает шаблон и `bAbsoluteLocation`). Остаточное смещение — от калибровки (подгонка по подписям POI, ошибка ≤ ~2 px текстуры ≈ 3–10 ед. сетки). Камера миникарты из уровня (`MinimapCaptureCamera`, центр 8500/508, OrthoWidth 299926) даёт проекцию, расходящуюся с картинкой API до 180 ед. — не используется. Точность ≤ 2 px при 300% не подтверждена: опорных данных точнее нет.
+- Радиус фазы 12 = 0 (полное схлопывание): круг рисуется минимальным радиусом 20. «Урон» = значение игры × 100 (интерпретация: совпадает с 1/2/5/8/10 в секунду). Competitive = Showdown (Arena); отдельной таблицы для Ranked/FNCS не искали.
+- Коридор автобуса (полуширина 500 ед.) — ориентир планирования, не игровые данные.
+- Touch-жесты (пан/pinch) написаны на pointer-событиях и в реальном браузере с сенсором не проверялись.
 - `sync:game` только для Windows, зависит от fortnite-api.com, uedb.dev и GitHub; первый запуск ~4 мин и ~1,2 ГБ в `.tools/`, повторный ~40 с. Контейнеры `pakchunk10xx` без ключей не монтируются (содержимое не проверить); число смонтированных файлов между запусками плавает на ~0,1%, выгрузка Vega в двух прогонах совпала.
 - Подложка карты 2048 px: на 380% видно, что объекты в постройках POI и на дорогах (не в воде), но точность «в какой комнате» по картинке не проверить. Акторы Level Instance (если появятся) берутся без смещения инстанса.
 - Маркеры объектов без теней (тени на тысячах маркеров дорогие), контраст — тёмным бейджем/обводкой. Переход точка → спрайт на 120% скачком (без плавного перекрытия). В `LayersPanel` иконки легенды — `<img>` из того же спрайта (`toDataURL`), не SVG.
@@ -129,6 +143,7 @@ src/components/                LayersPanel (+поиск POI, плашка «Ба
 - **P-5:** `domain/timeline.ts` (100% покрытие), `notes` и `actionLabel` в модели, счётчики и кнопки копирования в таймлайне, «План этапа», слой переходов; исправлен тёмный текст в `textarea` (сброс цвета в теме).
 - **v0.2:** Undo/Redo (`history.ts`, кнопки и клавиши); ручки вершин маршрута; `StormCircle` + инструмент Storm + слой «Зоны шторма» (совместимость с v0.1); калибровка POI, векторные подписи, поиск и переход с зумом 250%; исправлены перехват кликов внутри круга шторма, широкая область клика у подписей POI и ссылка владельца нового маршрута на исчезнувшего игрока после undo/redo смены режима. +32 теста.
 - **v0.3-1:** `mapSignature` + `checkPoiCalibration` (статус карты и калибровки в статус-баре); `MapObjectsDataset`, `public/data/objects.json`, автозагрузка с резервной копией и бейдж устаревшей базы; culling + один `Shape` для маркеров, точки на дальнем зуме; CLI `sync:spawns` + `docs/DATA_SYNC.md`; tsx и @types/node в devDependencies. +15 тестов.
+- **v0.4:** `storm-phases.json` + `sync:game --only storm|objects` (без игры файлы остаются), режимы `find`/`dump` в CLI, `busPath` на этапе + инструмент Bus Path (B) + слой, Live Match Mode + `LiveBar`, горячие клавиши, touch-пан/pinch, Space → `activeFocus`; убраны приблизительные пресеты шторма. +24 теста.
 - **v0.3-3:** иконки объектов в стиле Fortnite (программные спрайты 64×64, редкий сундук), LOD по зуму, зона попадания в разметке от размера маркера, подписи POI поверх объектов, иконки в легенде. +4 теста.
 - **v0.3-2:** `scripts/sync-game.ts` + C#-утилита на CUE4Parse (master: NuGet-версия не читает 44.00), `CLASS_RULES` по реальным классам с отсечением пропов, тесты на настоящих записях, общая `scripts/lib/writeDataset.ts`, плашка «База актуальна»; заполнен `objects.json`.
 - **P-6/P-7 (v0.1):** `status` у стратегии и `TEXT_LIMITS`; `strategyLibrary.ts`, `strategyIo.ts`, `useStrategyLibraryStore` с автосохранением и защитой от порчи (+46 тестов); менеджер стратегий, Импорт/Экспорт JSON, PNG; vendor-чанки вместо предупреждения о размере бандла.

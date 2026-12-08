@@ -2,14 +2,19 @@ import { useEffect } from 'react';
 import s from './App.module.css';
 import { connectMapObjectsPersistence, syncObjectsDataset } from './store/useMapObjectsStore';
 import { connectStrategyPersistence } from './store/useStrategyLibraryStore';
+import { loadStormPhases } from './store/useStormPhasesStore';
 import { TopBar } from './components/TopBar';
 import { LayersPanel } from './components/LayersPanel';
 import { MapCanvas } from './components/MapCanvas';
 import { PropertiesPanel } from './components/PropertiesPanel';
 import { Timeline } from './components/Timeline';
+import { LiveBar } from './components/LiveBar';
+import { useEditorStore } from './store/useEditorStore';
 
 export function App() {
+  const live = useEditorStore((st) => st.liveMode);
   useEffect(() => {
+    void loadStormPhases();
     let alive = true;
     const offs: (() => void)[] = [];
     // база объектов и стратегии хранятся и загружаются независимо
@@ -28,12 +33,12 @@ export function App() {
   }, []);
 
   return (
-    <div className={s.layout}>
+    <div className={`${s.layout} ${live ? s.live : ''}`}>
       <TopBar />
-      <LayersPanel />
+      {!live && <LayersPanel />}
       <MapCanvas />
-      <PropertiesPanel />
-      <Timeline />
+      {!live && <PropertiesPanel />}
+      {live ? <LiveBar /> : <Timeline />}
     </div>
   );
 }

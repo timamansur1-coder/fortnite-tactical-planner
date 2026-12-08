@@ -29,6 +29,7 @@ export function cloneWithNewIds(s: Strategy, newId: () => string): Strategy {
     zones: snap.zones.map((z) => ({ ...z, id: newId(), center: pt(z.center) })),
     annotations: snap.annotations.map((a) => ({ ...a, id: newId(), position: pt(a.position) })),
     stormCircles: snap.stormCircles.map((c) => ({ ...c, id: newId(), center: pt(c.center) })),
+    busPath: snap.busPath && { ...snap.busPath, start: pt(snap.busPath.start), end: pt(snap.busPath.end) },
     notes: snap.notes,
   });
   return {

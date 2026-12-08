@@ -1,4 +1,5 @@
 import type {
+  BusPath,
   ControlZone,
   MapAnnotation,
   NormalizedPoint,
@@ -138,8 +139,19 @@ function snapshot(v: unknown, at: string, players: Set<string>, ids: Set<string>
     need(isColor(c.color), `${w}: цвет должен быть в формате #RRGGBB`);
     return { id: c.id, center, radius: c.radius as number, phase: c.phase as number, label: c.label, color: c.color };
   });
+  // до v0.4 поля busPath нет — null (обратная совместимость файлов и IndexedDB)
+  let busPath: BusPath | null = null;
+  if (v.busPath !== undefined && v.busPath !== null) {
+    const w = `${at}, путь автобуса`;
+    need(isObj(v.busPath), `${w}: не объект`);
+    const start = point(v.busPath.start, `${w}, начало`);
+    const end = point(v.busPath.end, `${w}, конец`);
+    need(start.x !== end.x || start.y !== end.y, `${w}: начало и конец совпадают`);
+    need(typeof v.busPath.showCorridor === 'boolean', `${w}: showCorridor должен быть true/false`);
+    busPath = { start, end, showCorridor: v.busPath.showCorridor };
+  }
   need(isText(v.notes, TEXT_LIMITS.phaseNotes), `${at}: план этапа — строка до ${TEXT_LIMITS.phaseNotes} символов`);
-  return { placements, routes, zones, annotations, stormCircles, notes: v.notes };
+  return { placements, routes, zones, annotations, stormCircles, busPath, notes: v.notes };
 }
 
 /** Строгая проверка стратегии. Возвращает новый объект только с известными полями. Никогда не бросает. */

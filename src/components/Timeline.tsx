@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Circle, CloudLightning, Copy, CopyPlus, FileText, StickyNote, Spline, Users } from 'lucide-react';
+import { Circle, CloudLightning, Copy, CopyPlus, FileText, StickyNote, Spline, Users, Bus } from 'lucide-react';
 import p from './Panel.module.css';
 import s from './Timeline.module.css';
 import { useEditorStore } from '../store/useEditorStore';
@@ -109,6 +109,11 @@ export function Timeline() {
                   <span className={sum.storms > 0 ? s.on : ''} title="Зоны шторма">
                     <CloudLightning size={11} /> {sum.storms}
                   </span>
+                  {sum.hasBus && (
+                    <span className={s.on} title="Есть путь автобуса">
+                      <Bus size={11} />
+                    </span>
+                  )}
                   <span className={sum.annotations > 0 ? s.on : ''} title="Заметки на карте">
                     <StickyNote size={11} /> {sum.annotations}
                   </span>

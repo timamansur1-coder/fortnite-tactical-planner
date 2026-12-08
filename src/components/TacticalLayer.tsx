@@ -58,6 +58,7 @@ export function TacticalLayer(p: Props) {
     onMouseDown: (e: Konva.KonvaEventObject<MouseEvent>) => {
       if (e.evt.button === 0) p.onSelect(sel);
     },
+    onTouchStart: () => p.onSelect(sel), // касание не даёт mousedown у слушающих фигур
     onDragStart: (e: Konva.KonvaEventObject<DragEvent>) => {
       if (!p.canDrag()) e.target.stopDrag();
     },

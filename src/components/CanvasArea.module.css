@@ -5,6 +5,7 @@
   min-height: 0;
   overflow: hidden;
   background: var(--bg);
+  touch-action: none; /* пан и pinch обрабатывает MapCanvas, а не браузер */
 }
 .grab { cursor: grab; }
 .crosshair { cursor: crosshair; }

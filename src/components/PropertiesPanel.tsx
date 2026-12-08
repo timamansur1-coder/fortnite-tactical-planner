@@ -1,4 +1,4 @@
-import { MousePointer2, Spline, Circle, CloudLightning, Type, MapPin, MapPinOff } from 'lucide-react';
+import { MousePointer2, Spline, Circle, CloudLightning, Bus, Type, MapPin, MapPinOff } from 'lucide-react';
 import type { EditorTool, PlayerRole } from '../types';
 import p from './Panel.module.css';
 import s from './PropertiesPanel.module.css';
@@ -16,6 +16,7 @@ const TOOL_ICONS: Record<EditorTool, typeof Circle> = {
   zone: Circle,
   annotation: Type,
   storm: CloudLightning,
+  bus: Bus,
 };
 
 export function PropertiesPanel() {

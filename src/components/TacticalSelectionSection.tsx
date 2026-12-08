@@ -4,8 +4,8 @@ import p from './Panel.module.css';
 import s from './PropertiesPanel.module.css';
 import { useEditorStore } from '../store/useEditorStore';
 import { ANNOTATION_CATEGORIES, ROUTE_KINDS } from '../domain/constants';
-import { LINE_STYLES, RadiusInput, StormColorPicker, StormLabelInput, StormPresetSelect } from './ToolSettingsSection';
-import { STORM_PRESETS } from '../domain/constants';
+import { BusControls, LINE_STYLES, RadiusInput, StormColorPicker, StormLabelInput, StormPhaseInfo, StormPresetSelect } from './ToolSettingsSection';
+import { stormRadiusFor } from '../store/useStormPhasesStore';
 import { ColorPalette } from './ColorPalette';
 
 const fmt = (n: number) => String(n).padStart(5, '0');
@@ -117,6 +117,21 @@ export function TacticalSelectionSection() {
     );
   }
 
+  if (sel.kind === 'bus') {
+    if (!snap.busPath) return null;
+    return (
+      <div className={p.section}>
+        <span className={p.label}>Выбран путь автобуса</span>
+        <div className={s.form}>
+          <BusControls />
+          <span className={p.label}>Вход → выход</span>
+          <span className="mono">{fmt(snap.busPath.start.x)}/{fmt(snap.busPath.start.y)} → {fmt(snap.busPath.end.x)}/{fmt(snap.busPath.end.y)}</span>
+        </div>
+        {del}
+      </div>
+    );
+  }
+
   if (sel.kind === 'storm') {
     const c = snap.stormCircles.find((x) => x.id === sel.id);
     if (!c) return null;
@@ -128,9 +143,10 @@ export function TacticalSelectionSection() {
           <StormPresetSelect
             value={c.phase}
             // смена номера подставляет радиус пресета; точный радиус — полем ниже
-            onChange={(phase) => updateStorm(c.id, { phase, radius: STORM_PRESETS.find((z) => z.phase === phase)?.radius ?? c.radius })}
+            onChange={(phase) => updateStorm(c.id, { phase, radius: stormRadiusFor(phase) ?? c.radius })}
             label="Номер зоны шторма"
           />
+          <StormPhaseInfo phase={c.phase} />
           <span className={p.label}>Радиус</span>
           <RadiusInput value={c.radius} onChange={(radius) => updateStorm(c.id, { radius })} label="Радиус зоны шторма" />
           <span className={p.label}>Подпись</span>

@@ -58,6 +58,20 @@ if (mode == "maps")
     return;
 }
 
+// find — пути файлов по регулярке (--pattern); dump — экспорты ассета в JSON (--asset, пишет в stdout или --out)
+if (mode == "find")
+{
+    var rx = new Regex(Need("pattern"), RegexOptions.IgnoreCase);
+    foreach (var p in provider.Files.Keys.Where(p => rx.IsMatch(p)).OrderBy(p => p, StringComparer.Ordinal)) Console.WriteLine(p);
+    return;
+}
+if (mode == "dump")
+{
+    var json = Newtonsoft.Json.JsonConvert.SerializeObject(provider.LoadPackage(ResolveAsset(provider, Need("asset"))).GetExports(), Newtonsoft.Json.Formatting.Indented);
+    if (opt.TryGetValue("out", out var dumpOut)) File.WriteAllText(dumpOut, json); else Console.WriteLine(json);
+    return;
+}
+
 var root = Need("root").TrimEnd('/');
 // EDL (External Data Layer) другой фичи: .../Content/EDL/<hash>/<Plugin>/<путь карты>/_Generated_/
 var contentAt = root.IndexOf("/Content/", StringComparison.OrdinalIgnoreCase);
@@ -87,12 +101,14 @@ foreach (var cell in cells)
         if (!classes.IsMatch(cls) || !e.TryGetValue(out FPackageIndex rootIdx, "RootComponent")) continue;
         var comp = rootIdx.Load<UObject>();
         if (comp == null) { noRoot++; continue; }
-        var w = WorldLocation(comp);
+        var w = WorldLocation(comp, out var walk);
+        if (mode == "extract") Diag(cls, cell, walk, w, comp);
         // один и тот же актор может попасть в несколько ячеек (HLOD/EDL) — берём один раз
         if (!seen.Add(cell + "|" + e.Name) || !seen.Add($"{cls}|{w.X:F0}|{w.Y:F0}|{w.Z:F0}")) continue;
         records.Add(new() { ["Type"] = cls, ["ClassPath"] = e.Class?.GetPathName() ?? "", ["Name"] = e.Name, ["Package"] = cell, ["Translation"] = new Dictionary<string, double> { ["X"] = Math.Round(w.X, 1), ["Y"] = Math.Round(w.Y, 1), ["Z"] = Math.Round(w.Z, 1) } });
     }
 }
+foreach (var kv in Chain.Stats.OrderBy(k => k.Key)) Console.Error.WriteLine($"  diag {kv.Key}: {kv.Value}");
 Console.Error.WriteLine($"done in {sw.Elapsed.TotalSeconds:F0}s, fails {fails}, actors without root {noRoot}");
 
 if (mode == "stats")
@@ -113,20 +129,56 @@ File.WriteAllText(tmp, JsonSerializer.Serialize(new Dictionary<string, object>
 File.Move(tmp, outPath, true);
 Console.Error.WriteLine($"{records.Count} actors -> {outPath}");
 
-// Цепочка AttachParent: world = parentWorld * (S, R, T) компонента.
-static FVector WorldLocation(UObject comp)
+// Цепочка AttachParent: world = parentWorld * (S, R, T) компонента. bAbsolute* обрывает цепочку (значения уже мировые).
+// Значения, которых нет в экспорте, берутся из шаблона (архетипа): UE хранит только отличия от него.
+static FVector WorldLocation(UObject comp, out Walk walk)
 {
     var loc = FVector.ZeroVector;
-    var depth = 0;
+    int depth = 0; bool broken = false, absolute = false, template = false;
     for (var c = comp; c != null && depth++ < 32;)
     {
-        var t = c.GetOrDefault("RelativeLocation", FVector.ZeroVector);
-        var r = c.GetOrDefault("RelativeRotation", new FRotator(0, 0, 0));
-        var s = c.GetOrDefault("RelativeScale3D", FVector.OneVector);
+        var t = Prop(c, "RelativeLocation", FVector.ZeroVector, ref template);
+        var r = Prop(c, "RelativeRotation", new FRotator(0, 0, 0), ref template);
+        var s = Prop(c, "RelativeScale3D", FVector.OneVector, ref template);
         loc = r.Quaternion().RotateVector(new FVector(loc.X * s.X, loc.Y * s.Y, loc.Z * s.Z)) + t;
-        c = c.TryGetValue(out FPackageIndex parent, "AttachParent") ? parent.Load<UObject>() : null;
+        if (c.GetOrDefault("bAbsoluteLocation", false)) { absolute = true; break; }
+        if (!c.TryGetValue(out FPackageIndex parent, "AttachParent") || parent.IsNull) break;
+        var next = parent.Load<UObject>();
+        if (next == null) { broken = true; break; }
+        c = next;
     }
+    walk = new Walk(depth, broken, absolute, template);
     return loc;
+}
+
+// Свойство компонента; если в экспорте его нет — из шаблона (Template), затем значение по умолчанию.
+static T Prop<T>(UObject c, string name, T def, ref bool usedTemplate)
+{
+    if (c.TryGetValue(out T own, name)) return own;
+    var tpl = c.Template?.Object?.Value;
+    if (tpl != null && tpl.TryGetValue(out T fromTpl, name)) { usedTemplate = true; return fromTpl; }
+    return def;
+}
+
+static void Diag(string cls, string cell, Walk w, FVector world, UObject comp)
+{
+    var kind = cell.Contains("/EDL/", StringComparison.OrdinalIgnoreCase) ? "edl" : "gen";
+    Chain.Count($"{kind}");
+    Chain.Count($"depth{Math.Min(w.Depth, 4)}");
+    if (w.BrokenParent) Chain.Count("brokenParent");
+    if (w.Absolute) Chain.Count("absolute");
+    if (w.NeedsTemplate) Chain.Count("usedTemplate");
+}
+
+// "/Game/X" → FortniteGame/Content/X; "/Плагин/X" → .../<Плагин>/Content/X (плагины лежат в Plugins/GameFeatures/**); путь без "/" в начале — как есть.
+static string ResolveAsset(CUE4Parse.FileProvider.DefaultFileProvider provider, string asset)
+{
+    if (!asset.StartsWith('/')) return asset;
+    var parts = asset.TrimStart('/').Split('/', 2);
+    if (parts.Length < 2) throw new ArgumentException($"неверный путь ассета {asset}");
+    if (parts[0].Equals("Game", StringComparison.OrdinalIgnoreCase)) return "FortniteGame/Content/" + parts[1];
+    var tail = $"/{parts[0]}/Content/{parts[1]}.uasset";
+    return provider.Files.Keys.FirstOrDefault(p => p.EndsWith(tail, StringComparison.OrdinalIgnoreCase)) ?? throw new FileNotFoundException($"нет ассета {asset}");
 }
 
 static Dictionary<string, string> ParseArgs(string[] a)
@@ -134,4 +186,13 @@ static Dictionary<string, string> ParseArgs(string[] a)
     var d = new Dictionary<string, string>();
     for (var i = 0; i + 1 < a.Length; i += 2) d[a[i].TrimStart('-')] = a[i + 1];
     return d;
+}
+
+// Результат обхода цепочки AttachParent (для диагностики и отчёта).
+record Walk(int Depth, bool BrokenParent, bool Absolute, bool NeedsTemplate);
+
+static class Chain
+{
+    public static readonly Dictionary<string, int> Stats = new();
+    public static void Count(string k) => Stats[k] = Stats.GetValueOrDefault(k) + 1;
 }

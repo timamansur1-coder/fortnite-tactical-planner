@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Circle, Group, Image as KImage, Layer, Line, Rect, Stage, Text } from 'react-konva';
 import type Konva from 'konva';
 import { Maximize } from 'lucide-react';
-import type { NormalizedPoint } from '../types';
+import type { EditorTool, NormalizedPoint } from '../types';
 import { MAP_SIZE } from '../config/mapConfig';
 import {
   canvasToNormalized,
@@ -25,10 +25,12 @@ import { useMapObjectsStore } from '../store/useMapObjectsStore';
 import { GameObjectsLayer } from './GameObjectsLayer';
 import { hitRadiusPx, objectLod } from './gameObjectSprites';
 import { TacticalLayer } from './TacticalLayer';
+import { BusPathLayer } from './BusPathLayer';
 import { TEAM_ROUTE_COLOR } from '../domain/constants';
 import { ghostTrails } from '../domain/timeline';
-import { registerMapStage } from './mapExport';
+import { getMapStage, registerMapStage } from './mapExport';
 import { STAGES, TOOLS } from '../domain/constants';
+import { activeFocus } from '../domain/liveFocus';
 import { isControl, isTextEntry } from './keys';
 import s from './CanvasArea.module.css';
 
@@ -90,6 +92,8 @@ export function MapCanvas() {
   const [panning, setPanning] = useState(false);
   const panRef = useRef<{ x: number; y: number } | null>(null);
   const spaceRef = useRef(false);
+  const spaceUsedRef = useRef(false); // Space использовали для пана — по отпусканию зум не сбрасываем
+  const camRef = useRef<Camera | null>(null);
   const overCanvasRef = useRef(false);
 
   const stage = useEditorStore((st) => st.activeStage);
@@ -120,6 +124,8 @@ export function MapCanvas() {
   const moveRoutePoint = useEditorStore((st) => st.moveRoutePoint);
   const insertRoutePoint = useEditorStore((st) => st.insertRoutePoint);
   const removeRoutePoint = useEditorStore((st) => st.removeRoutePoint);
+  const busDraft = useEditorStore((st) => st.busDraft);
+  const moveBusPoint = useEditorStore((st) => st.moveBusPoint);
   const onMoveStorm = useCallback((id: string, center: NormalizedPoint) => updateStorm(id, { center }), [updateStorm]);
   const [zoneDraft, setZoneDraft] = useState<{ center: NormalizedPoint; radius: number } | null>(null);
   const draftColor =
@@ -185,8 +191,33 @@ export function MapCanvas() {
     const forMap = (e: KeyboardEvent) => !isTextEntry(e.target) && (overCanvasRef.current || !isControl(e.target));
     const down = (e: KeyboardEvent) => {
       if (e.code === 'Space' && forMap(e)) {
+        if (!spaceRef.current) spaceUsedRef.current = false;
         spaceRef.current = true;
         e.preventDefault(); // не нажимаем кнопку/чекбокс в фокусе
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || !forMap(e)) return;
+      const ed = useEditorStore.getState();
+      // Tab — Live Match Mode (вне полей ввода; при фокусе на кнопке и курсоре вне карты Tab остаётся навигацией)
+      if (e.code === 'Tab' && !e.shiftKey) {
+        e.preventDefault();
+        ed.setLiveMode(!ed.liveMode);
+        return;
+      }
+      if (ed.authoringMode) return; // в разметке объектов тактические клавиши отключены
+      // e.code, а не e.key: работает в любой раскладке
+      const toolByKey: Record<string, EditorTool> = { KeyB: 'bus', KeyS: 'storm', KeyR: 'route' };
+      const tool = toolByKey[e.code];
+      if (tool) {
+        e.preventDefault();
+        ed.setActiveTool(ed.activeTool === tool ? 'select' : tool);
+        return;
+      }
+      const digit = /^(?:Digit|Numpad)([1-6])$/.exec(e.code);
+      const stageDef = digit ? STAGES[Number(digit[1]) - 1] : undefined;
+      if (stageDef) {
+        e.preventDefault();
+        ed.setActiveStage(stageDef.id);
       }
     };
     const del = (e: KeyboardEvent) => {
@@ -209,13 +240,19 @@ export function MapCanvas() {
         (sel.kind === 'route' && !vis.routes) ||
         (sel.kind === 'zone' && !vis.zones) ||
         (sel.kind === 'annotation' && !vis.annotations) ||
-        (sel.kind === 'storm' && !vis.storm);
+        (sel.kind === 'storm' && !vis.storm) ||
+        (sel.kind === 'bus' && !vis.bus);
       if (hidden) return;
       e.preventDefault();
       ed.deleteSelection();
     };
     const routeKeys = (e: KeyboardEvent) => {
       const ed = useEditorStore.getState();
+      if (ed.busDraft && e.key === 'Escape' && forMap(e)) {
+        e.preventDefault();
+        useEditorStore.setState({ busDraft: null });
+        return;
+      }
       if (!ed.routeDraft || !forMap(e)) return;
       if (e.key === 'Enter') {
         e.preventDefault();
@@ -228,8 +265,11 @@ export function MapCanvas() {
     };
     const up = (e: KeyboardEvent) => {
       if (e.code !== 'Space') return;
-      if (spaceRef.current) e.preventDefault(); // кнопки и чекбоксы срабатывают на keyup
+      const wasHeld = spaceRef.current;
+      if (wasHeld) e.preventDefault(); // кнопки и чекбоксы срабатывают на keyup
       spaceRef.current = false;
+      // короткое нажатие Space без пана — камера на активную зону/спот (или вся карта)
+      if (wasHeld && !spaceUsedRef.current) focusActiveRef.current();
     };
     const blur = () => {
       spaceRef.current = false; // отпустили Space в другом окне — не залипаем в режиме пана
@@ -249,6 +289,85 @@ export function MapCanvas() {
   }, []);
 
   const resetCamera = useCallback(() => setCam(fit), [fit]);
+
+  // Space: камера на активную зону/спот; круг вписывается целиком, остальное — зум 250%; нечего показывать — вся карта.
+  const focusActive = () => {
+    const { size: vs, fit: vf } = viewRef.current;
+    const ed = useEditorStore.getState();
+    const target = activeFocus(ed.strategy.stages[ed.activeStage], ed.selection);
+    if (!target) return setCam(vf);
+    const center = normalizedToCanvas(target.center, MAP_SIZE);
+    const radius = target.radius ? (target.radius * MAP_SIZE) / 10000 : 0;
+    const scale = radius > 0 ? (Math.min(vs.width, vs.height) * 0.8) / (2 * radius) : vf.scale * POI_FOCUS_ZOOM;
+    setCam(focusCamera(center, vs, clampScale(scale, vf.scale * MIN_ZOOM, vf.scale * MAX_ZOOM)));
+  };
+  const focusActiveRef = useRef(focusActive);
+  focusActiveRef.current = focusActive;
+  camRef.current = cam;
+
+  // Касание: один палец — пан (кроме перетаскивания элементов), два — pinch-to-zoom вокруг середины между пальцами.
+  // Тап без сдвига идёт дальше как клик (инструменты рисуют по тапу).
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const pts = new Map<number, { x: number; y: number }>();
+    let moved = false;
+    let blocked = false; // палец лёг на перетаскиваемый элемент — им управляет Konva
+    const local = (e: PointerEvent) => {
+      const r = el.getBoundingClientRect();
+      return { x: e.clientX - r.left, y: e.clientY - r.top };
+    };
+    const down = (e: PointerEvent) => {
+      if (e.pointerType !== 'touch') return;
+      const p = local(e);
+      if (pts.size === 0) {
+        moved = false;
+        const hit = getMapStage()?.getIntersection(p);
+        blocked = !!hit && (hit.draggable() || hit.getAncestors().some((a) => a.draggable()));
+      } else blocked = false; // второй палец — всегда pinch
+      pts.set(e.pointerId, p);
+      el.setPointerCapture(e.pointerId);
+    };
+    const move = (e: PointerEvent) => {
+      const prev = pts.get(e.pointerId);
+      if (e.pointerType !== 'touch' || !prev) return;
+      const p = local(e);
+      const others = [...pts.entries()].filter(([id]) => id !== e.pointerId).map(([, v]) => v);
+      pts.set(e.pointerId, p);
+      if (others.length === 1) {
+        const o = others[0]!;
+        const d0 = Math.hypot(prev.x - o.x, prev.y - o.y);
+        const d1 = Math.hypot(p.x - o.x, p.y - o.y);
+        const m0 = { x: (prev.x + o.x) / 2, y: (prev.y + o.y) / 2 };
+        const m1 = { x: (p.x + o.x) / 2, y: (p.y + o.y) / 2 };
+        if (d0 < 1) return;
+        moved = true;
+        const { fit: vf } = viewRef.current;
+        setCam((c) => {
+          if (!c) return c;
+          const z = zoomAtPoint(c, m0, clampScale(c.scale * (d1 / d0), vf.scale * MIN_ZOOM, vf.scale * MAX_ZOOM));
+          return { ...z, x: z.x + (m1.x - m0.x), y: z.y + (m1.y - m0.y) };
+        });
+      } else if (others.length === 0 && !blocked) {
+        if (!moved && Math.hypot(p.x - prev.x, p.y - prev.y) < 1) return;
+        moved = true;
+        setCam((c) => (c ? { ...c, x: c.x + p.x - prev.x, y: c.y + p.y - prev.y } : c));
+      }
+    };
+    const up = (e: PointerEvent) => {
+      pts.delete(e.pointerId);
+    };
+    el.addEventListener('pointerdown', down);
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+    return () => {
+      el.removeEventListener('pointerdown', down);
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', up);
+      el.removeEventListener('pointercancel', up);
+    };
+  }, []);
 
   const onWheel = (e: Konva.KonvaEventObject<WheelEvent>) => {
     e.evt.preventDefault();
@@ -296,6 +415,7 @@ export function MapCanvas() {
       if (tool === 'route') ed.appendRoutePoint(pos);
       else if (tool === 'zone') setZoneDraft({ center: pos, radius: 0 });
       else if (tool === 'storm') select({ kind: 'storm', id: ed.addStorm(pos) });
+      else if (tool === 'bus') ed.clickBus(pos, pxRef.current(ROUTE_MIN_GAP_PX));
       else {
         e.evt.preventDefault(); // иначе mousedown заберёт фокус у поля текста новой заметки
         select({ kind: 'annotation', id: ed.addAnnotation(pos) });
@@ -305,6 +425,7 @@ export function MapCanvas() {
     if (!authoring && button === 0 && tool === 'select' && onBackground && !spaceRef.current) select(null);
     const leftOnBackground = button === 0 && tool === 'select' && !authoring && onBackground;
     if (button === 1 || (button === 0 && spaceRef.current) || leftOnBackground) {
+      if (spaceRef.current) spaceUsedRef.current = true;
       e.evt.preventDefault(); // убирает автоскролл средней кнопкой
       panRef.current = { x: clientX, y: clientY };
       setPanning(true);
@@ -463,6 +584,18 @@ export function MapCanvas() {
                   })}
               </Layer>
             )}
+            <BusPathLayer
+              path={layers.bus ? snapshot.busPath : null}
+              draft={!authoring && tool === 'bus' ? busDraft : null}
+              cursor={cursor}
+              px={1 / cam.scale}
+              busTool={!authoring && tool === 'bus'}
+              interactive={!authoring && tool === 'select'}
+              selected={selection?.kind === 'bus'}
+              canDrag={canDragMarker}
+              onSelect={() => select({ kind: 'bus', id: 'bus' })}
+              onMove={moveBusPoint}
+            />
             <TacticalLayer
               snapshot={snapshot}
               players={strategy.players}

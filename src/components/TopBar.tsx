@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { CircleAlert, Crosshair, Download, FolderOpen, Image, LoaderCircle, Check, Redo2, Undo2, Upload } from 'lucide-react';
+import { CircleAlert, Crosshair, Radio, Download, FolderOpen, Image, LoaderCircle, Check, Redo2, Undo2, Upload } from 'lucide-react';
 import p from './Panel.module.css';
 import s from './TopBar.module.css';
 import { useEditorStore } from '../store/useEditorStore';
@@ -44,6 +44,8 @@ export function TopBar() {
   const canRedo = useEditorStore((st) => st.history.future.length > 0);
   const undo = useEditorStore((st) => st.undo);
   const redo = useEditorStore((st) => st.redo);
+  const live = useEditorStore((st) => st.liveMode);
+  const setLive = useEditorStore((st) => st.setLiveMode);
 
   // Ctrl/Cmd+Z — отменить, Ctrl+Y и Ctrl/Cmd+Shift+Z — вернуть. e.code: работает в любой раскладке.
   // В текстовых полях клавиши остаются тексту (их собственная отмена ввода).
@@ -151,6 +153,9 @@ export function TopBar() {
         </button>
       </div>
       <div className={s.actions}>
+        <button className={`${p.button} ${s.live} ${live ? p.active : ''}`} aria-pressed={live} onClick={() => setLive(!live)} title="Live Match Mode: свернуть панели, крупные кнопки этапов (Tab)">
+          <Radio size={14} aria-hidden /> Live
+        </button>
         <span
           className={`${s.save} ${saveStatus === 'error' ? s.saveError : persistError ? s.saveWarn : ''}`}
           role="status"

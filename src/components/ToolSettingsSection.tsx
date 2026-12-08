@@ -1,9 +1,11 @@
-import { Check, X } from 'lucide-react';
+import { ArrowLeftRight, Check, Trash2, X } from 'lucide-react';
 import type { AnnotationCategory, LineStyle, RouteKind } from '../types';
 import p from './Panel.module.css';
 import s from './PropertiesPanel.module.css';
 import { useEditorStore } from '../store/useEditorStore';
-import { ANNOTATION_CATEGORIES, MIN_ZONE_RADIUS, ROUTE_KINDS, STORM_COLORS, STORM_LABELS, STORM_PRESETS, TEXT_LIMITS } from '../domain/constants';
+import { ANNOTATION_CATEGORIES, MIN_ZONE_RADIUS, ROUTE_KINDS, STORM_COLORS, STORM_LABELS, STORM_PHASE_MAX, TEXT_LIMITS } from '../domain/constants';
+import { activeStormProfile, useStormPhasesStore } from '../store/useStormPhasesStore';
+import { findPhase, phaseCircleRadius } from '../domain/stormPhases';
 
 export const LINE_STYLES: { id: LineStyle; label: string }[] = [
   { id: 'solid', label: 'Сплошная' },
@@ -88,13 +90,21 @@ export function ToolSettingsSection() {
       )}
       {tool === 'storm' && (
         <div className={s.form}>
+          <StormProfileSelect />
           <span className={p.label}>Зона</span>
           <StormPresetSelect value={storm.phase} onChange={(phase) => setStorm({ phase })} label="Номер новой зоны шторма" />
+          <StormPhaseInfo phase={storm.phase} />
           <span className={p.label}>Подпись</span>
           <StormLabelInput value={storm.label} onChange={(label) => setStorm({ label })} label="Подпись новой зоны шторма" />
           <span className={p.label}>Цвет</span>
           <StormColorPicker value={storm.color} onChange={(color) => setStorm({ color })} />
-          <p className={`${s.hint} ${s.span2}`}>Клик по карте — круг выбранной зоны. Радиусы пресетов приблизительные, правьте под сезон</p>
+          <p className={`${s.hint} ${s.span2}`}>Клик по карте — круг выбранной зоны с радиусом из игровых данных</p>
+        </div>
+      )}
+      {tool === 'bus' && (
+        <div className={s.form}>
+          <p className={`${s.hint} ${s.span2}`}>Два клика: точка входа → точка выхода. Концы линии можно тянуть мышью или пальцем</p>
+          <BusControls />
         </div>
       )}
       {tool === 'annotation' && (
@@ -139,14 +149,47 @@ export function RadiusInput({ value, onChange, label }: { value: number; onChang
   );
 }
 
-/** Номер зоны шторма из пресетов (подпись показывает радиус пресета). */
+/** Фазы 1..12 из игровых данных (storm-phases.json); без данных — просто номера, радиус задаётся вручную. */
 export function StormPresetSelect({ value, onChange, label }: { value: number; onChange: (phase: number) => void; label: string }) {
+  useStormPhasesStore((st) => st.file); // перерисовка после загрузки файла
+  const profile = activeStormProfile();
   return (
     <select className={p.select} value={value} onChange={(e) => onChange(Number(e.target.value))} aria-label={label}>
-      {STORM_PRESETS.map((z) => (
-        <option key={z.phase} value={z.phase}>{z.label} — {z.radius}</option>
-      ))}
+      {Array.from({ length: STORM_PHASE_MAX }, (_, i) => i + 1).map((n) => {
+        const f = findPhase(profile, n);
+        return <option key={n} value={n}>Зона {n}{f ? ` — ${f.radiusMeters} м (${phaseCircleRadius(f)})` : ''}</option>;
+      })}
     </select>
+  );
+}
+
+/** Профиль данных: Battle Royale / Competitive (Showdown). */
+export function StormProfileSelect() {
+  const file = useStormPhasesStore((st) => st.file);
+  const error = useStormPhasesStore((st) => st.error);
+  const profileId = useStormPhasesStore((st) => st.profileId);
+  const setProfile = useStormPhasesStore((st) => st.setProfile);
+  if (!file) return <p className={`${s.hint} ${s.span2}`}>{error ?? 'Фазы шторма загружаются…'}</p>;
+  return (
+    <>
+      <span className={p.label}>Данные</span>
+      <select className={p.select} value={profileId} onChange={(e) => setProfile(e.target.value === 'br' ? 'br' : 'competitive')} aria-label="Профиль фаз шторма">
+        {file.profiles.map((pr) => <option key={pr.id} value={pr.id}>{pr.label}</option>)}
+      </select>
+    </>
+  );
+}
+
+/** Тайминги фазы: ожидание / сужение / урон в секунду (из игры; Radius = радиус к концу сужения). */
+export function StormPhaseInfo({ phase }: { phase: number }) {
+  useStormPhasesStore((st) => st.file);
+  useStormPhasesStore((st) => st.profileId);
+  const f = findPhase(activeStormProfile(), phase);
+  if (!f) return null;
+  return (
+    <p className={`${s.hint} ${s.span2}`} data-testid="storm-phase-info">
+      Ожидание {f.waitSec} с · сужение {f.shrinkSec} с · урон {f.damagePerSecond}/с · радиус {f.radiusMeters} м{f.radiusGrid === 0 ? ' (полное схлопывание)' : ''}
+    </p>
   );
 }
 
@@ -171,5 +214,27 @@ export function StormColorPicker({ value, onChange }: { value: string; onChange:
         </button>
       ))}
     </div>
+  );
+}
+
+/** Управление путём автобуса активного этапа: направление, коридор, сброс. */
+export function BusControls() {
+  const bus = useEditorStore((st) => st.strategy.stages[st.activeStage].busPath);
+  const reverseBus = useEditorStore((st) => st.reverseBus);
+  const setCorridor = useEditorStore((st) => st.setBusCorridor);
+  const clearBus = useEditorStore((st) => st.clearBus);
+  if (!bus) return <p className={`${s.hint} ${s.span2}`}>Пути автобуса на этом этапе нет</p>;
+  return (
+    <>
+      <label className={`${s.span2} ${s.check}`}>
+        <input type="checkbox" checked={bus.showCorridor} onChange={(e) => setCorridor(e.target.checked)} />
+        Коридор планирования высадки
+      </label>
+      <p className={`${s.hint} ${s.span2}`}>Ширина коридора — ориентир для планирования, не игровые данные</p>
+      <div className={`${s.span2} ${s.actions}`}>
+        <button className={p.button} onClick={reverseBus} title="Поменять вход и выход местами"><ArrowLeftRight size={14} aria-hidden /> Инвертировать</button>
+        <button className={p.button} onClick={clearBus} title="Убрать путь автобуса с этапа"><Trash2 size={14} aria-hidden /> Сбросить</button>
+      </div>
+    </>
   );
 }

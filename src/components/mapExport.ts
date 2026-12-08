@@ -8,6 +8,8 @@ export const registerMapStage = (s: Konva.Stage | null): void => {
   stage = s;
 };
 
+export const getMapStage = (): Konva.Stage | null => stage;
+
 /** Предел стороны картинки: на большом зуме pixelRatio уменьшается, чтобы не упереться в лимит canvas. */
 const MAX_SIDE = 4096;
 const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
@@ -20,8 +22,8 @@ export async function exportMapPng(): Promise<string> {
   const st = stage;
   if (!st) throw new Error('Карта ещё не загружена');
   const before = useEditorStore.getState();
-  const saved = { selection: before.selection, routeDraft: before.routeDraft, selectedObjectId: before.selectedObjectId };
-  useEditorStore.setState({ selection: null, routeDraft: null, selectedObjectId: null });
+  const saved = { selection: before.selection, routeDraft: before.routeDraft, busDraft: before.busDraft, selectedObjectId: before.selectedObjectId };
+  useEditorStore.setState({ selection: null, routeDraft: null, busDraft: null, selectedObjectId: null });
   try {
     await nextFrame(); // React и Konva успевают перерисовать слой без служебных элементов
     const side = MAP_SIZE * st.scaleX();
