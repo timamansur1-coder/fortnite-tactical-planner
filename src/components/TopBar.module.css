@@ -91,6 +91,12 @@
   .history { margin-left: auto; }
   .history > button { min-height: 34px; }
 
+  /* в матче — одна строка: без названия, статуса и режима */
+  .inLive .name,
+  .inLive .status,
+  .inLive .modeSelect { display: none; }
+  .inLive .row2 { flex: 1 1 0; order: 0; }
+
   .menuWrap { display: block; position: relative; }
   .more { display: inline-flex; }
   .actions {

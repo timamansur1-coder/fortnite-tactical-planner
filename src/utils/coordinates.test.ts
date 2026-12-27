@@ -7,6 +7,7 @@ import {
   fitCamera,
   isInsideMap,
   normalizedToCanvas,
+  refitCamera,
   screenToCanvas,
   worldToNormalized,
   zoomAtPoint,
@@ -116,5 +117,29 @@ describe('worldToNormalized', () => {
     const c = { ax: 0, bx: 1, cx: 5000, ay: -1, by: 0, cy: 5000 };
     expect(worldToNormalized({ x: 100, y: 200 }, c)).toEqual({ x: 5200, y: 4900 });
     expect(worldToNormalized({ x: -1e6, y: 1e6 }, c)).toEqual({ x: 10000, y: 10000 });
+  });
+});
+
+describe('refitCamera', () => {
+  const view = (width: number, height: number) => {
+    const size = { width, height };
+    return { size, fit: fitCamera(size, 2048, 24) };
+  };
+  const from = view(940, 726);
+  const to = view(1440, 715);
+
+  it('общий план (в т.ч. сдвинутый) → карта снова вписана по центру', () => {
+    expect(refitCamera(from.fit, from, to)).toEqual(to.fit);
+    expect(refitCamera({ ...from.fit, x: 300 }, from, to)).toEqual(to.fit);
+  });
+
+  it('карта приближена → тот же зум в % и тот же центр обзора', () => {
+    const cam = { scale: from.fit.scale * 3, x: -500, y: -700 };
+    const next = refitCamera(cam, from, to);
+    expect(next.scale / to.fit.scale).toBeCloseTo(3);
+    const a = screenToCanvas({ x: 470, y: 363 }, cam);
+    const b = screenToCanvas({ x: 720, y: 357.5 }, next);
+    expect(b.x).toBeCloseTo(a.x);
+    expect(b.y).toBeCloseTo(a.y);
   });
 });

@@ -1,4 +1,4 @@
-/* Кнопки лута поверх карты: на десктопе — ряд слева сверху, на телефоне — столбец под Fit */
+/* Кнопки лута поверх карты: на десктопе — ряд слева сверху, на телефоне — ряд справа сверху */
 .bar { position: absolute; top: 10px; left: 10px; z-index: 5; display: flex; gap: 6px; }
 .btn {
   display: flex;
@@ -25,8 +25,8 @@
 .hidden .text > :first-child { text-decoration: line-through; }
 .hidden .sprite { opacity: 0.35; filter: grayscale(1); }
 
+/* телефон: один ряд над островом; слева место для инструментов, Fit — под рядом */
 @media (max-width: 900px) {
-  .bar { top: 60px; left: auto; right: 10px; flex-direction: column; }
-  .btn { flex-direction: column; justify-content: center; gap: 2px; width: 64px; padding: 4px 2px; font-size: 11px; text-align: center; }
-  .text { justify-items: center; }
+  .bar { left: auto; right: 10px; gap: 4px; max-width: calc(100% - 72px); }
+  .btn { flex: 1 1 0; min-width: 0; gap: 6px; padding: 4px 6px; white-space: nowrap; }
 }

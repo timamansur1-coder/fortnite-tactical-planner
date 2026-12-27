@@ -4,12 +4,36 @@ import type Konva from 'konva';
 import type { MapObject, NormalizedPoint } from '../types';
 import { MAP_SIZE } from '../config/mapConfig';
 import { canvasToNormalized, normalizedToCanvas } from '../utils/coordinates';
-import { KIND_COLOR, getSprite, hitRadiusPx, objectLod, spriteKind } from './gameObjectSprites';
+import { freeRects, type Rect } from '../domain/labelLayout';
+import { DOT_SHAPE, KIND_COLOR, getSprite, hitRadiusPx, objectLod, spriteKind } from './gameObjectSprites';
 
 const OUTLINE = '#0D1117';
+const CAPTION_CHAR_PX = 6; // ширина знака моноширинного 10 px (с запасом)
+const CAPTION_MAX_PX = 80;
+const CAPTION_GAP_PX = 3;
 
-/** Маркер в пикселях экрана, центр в (0,0): точка на общем плане, спрайт при приближении. Без теней — их цена на тысячах маркеров. */
-function drawMarker(c: CanvasRenderingContext2D, o: MapObject, selected: boolean, lod: Lod): void {
+const captionOf = (o: MapObject) => (o.source === 'MOCK_SAMPLE' ? 'MOCK' : o.label);
+
+/** id объектов, чья подпись не ложится ни на значки, ни на названия локаций, ни на другую подпись. */
+function captionsThatFit(objects: MapObject[], size: number, markerScale: number, labels: Rect[]): Set<string> {
+  const at = (o: MapObject) => {
+    const c = normalizedToCanvas(o.position, MAP_SIZE);
+    return { x: c.x / markerScale, y: c.y / markerScale };
+  };
+  const named = objects.filter(captionOf);
+  const icons = objects.map((o) => ({ x: at(o).x - size / 2, y: at(o).y - size / 2, w: size, h: size }));
+  const free = freeRects(
+    named.map((o) => {
+      const w = Math.min(CAPTION_MAX_PX, (captionOf(o)?.length ?? 0) * CAPTION_CHAR_PX);
+      return { x: at(o).x - w / 2, y: at(o).y + size / 2 + 1, w, h: 14 };
+    }),
+    [...icons, ...labels],
+  );
+  return new Set(named.filter((_, i) => free[i]).map((o) => o.id));
+}
+
+/** Маркер в пикселях экрана, центр в (0,0): точка издалека, спрайт вблизи. Без теней — их цена на тысячах маркеров. */
+function drawMarker(c: CanvasRenderingContext2D, o: MapObject, selected: boolean, lod: Lod, captioned: boolean): void {
   const kind = spriteKind(o);
   const r = lod.size / 2;
   if (lod.sprite) {
@@ -17,7 +41,10 @@ function drawMarker(c: CanvasRenderingContext2D, o: MapObject, selected: boolean
     c.drawImage(getSprite(kind), -r, -r, lod.size, lod.size);
   } else {
     c.beginPath();
-    c.arc(0, 0, r, 0, Math.PI * 2);
+    const form = DOT_SHAPE[kind];
+    if (form === 'circle') c.arc(0, 0, r, 0, Math.PI * 2);
+    else form.forEach(([x, y], i) => (i ? c.lineTo(x * r, y * r) : c.moveTo(x * r, y * r)));
+    c.closePath();
     c.fillStyle = KIND_COLOR[kind];
     c.strokeStyle = OUTLINE;
     c.lineWidth = 1;
@@ -31,16 +58,16 @@ function drawMarker(c: CanvasRenderingContext2D, o: MapObject, selected: boolean
     ring(c, r + 3, '#FFFFFF', 1.5);
     c.setLineDash([]);
   }
-  const caption = mock ? 'MOCK' : o.label;
-  if (caption && lod.sprite && lod.size >= 20) {
+  const caption = captionOf(o);
+  if (caption && captioned) {
     c.font = '10px Consolas, monospace';
     c.textAlign = 'center';
     c.textBaseline = 'top';
     c.lineWidth = 3;
     c.strokeStyle = OUTLINE;
-    c.strokeText(caption, 0, r + 3, 80);
+    c.strokeText(caption, 0, r + CAPTION_GAP_PX, CAPTION_MAX_PX);
     c.fillStyle = '#FFFFFF';
-    c.fillText(caption, 0, r + 3, 80);
+    c.fillText(caption, 0, r + CAPTION_GAP_PX, CAPTION_MAX_PX);
   }
 }
 
@@ -63,6 +90,8 @@ interface Props {
   interactive: boolean;
   /** 1 / масштаб камеры: держит размер маркера на экране постоянным. */
   markerScale: number;
+  /** Названия локаций на экране (координаты холста × масштаб камеры) — подписи объектов их обходят. */
+  labels: Rect[];
   selectedId: string | null;
   canDrag: () => boolean;
   onSelect: (id: string) => void;
@@ -80,6 +109,7 @@ const setCursor = (e: Konva.KonvaEventObject<MouseEvent>, cursor: string) => {
  */
 export const GameObjectsLayer = memo(function GameObjectsLayer(p: Props) {
   const lod = objectLod(p.zoomPct);
+  const captions = lod.sprite ? captionsThatFit(p.objects, lod.size, p.markerScale, p.labels) : new Set<string>();
   if (!p.interactive) {
     return (
       <Layer listening={false}>
@@ -93,7 +123,7 @@ export const GameObjectsLayer = memo(function GameObjectsLayer(p: Props) {
               c.save();
               c.translate(at.x, at.y);
               c.scale(p.markerScale, p.markerScale);
-              drawMarker(c, o, false, lod);
+              drawMarker(c, o, false, lod, captions.has(o.id));
               c.restore();
             }
           }}
@@ -118,6 +148,7 @@ export const GameObjectsLayer = memo(function GameObjectsLayer(p: Props) {
             onMouseDown={(e) => {
               if (e.evt.button === 0) p.onSelect(o.id);
             }}
+            onTouchStart={() => p.onSelect(o.id)} // касание не даёт mousedown у слушающих фигур
             onDragStart={(e) => {
               if (!p.canDrag()) e.target.stopDrag(); // Space + drag = пан камеры, а не перенос маркера
             }}
@@ -132,7 +163,7 @@ export const GameObjectsLayer = memo(function GameObjectsLayer(p: Props) {
           >
             {/* увеличенная зона попадания */}
             <Circle radius={hitRadiusPx(lod.size)} fill="transparent" />
-            <Shape listening={false} perfectDrawEnabled={false} sceneFunc={(ctx) => drawMarker(ctx._context, o, selected, lod)} />
+            <Shape listening={false} perfectDrawEnabled={false} sceneFunc={(ctx) => drawMarker(ctx._context, o, selected, lod, captions.has(o.id))} />
           </Group>
         );
       })}

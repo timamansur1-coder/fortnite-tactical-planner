@@ -2,8 +2,8 @@ import type { LayerId, LootMode, LootModes, MapObjectType } from '../types';
 
 /** «Авто»: лут виден с этого зума, % от «вписать в экран». */
 export const LOOT_AUTO_ZOOM = 220;
-/** Переход к POI: 250% от «вписать в экран» — не меньше LOOT_AUTO_ZOOM, чтобы лут рядом был виден. */
-export const POI_FOCUS_ZOOM = 2.5;
+/** С этого зума лут рисуется значками с подписями, раньше — маленькими точками. */
+export const LOOT_ICON_ZOOM = 700;
 
 export const DEFAULT_LOOT_MODES: LootModes = {
   chest: 'auto',

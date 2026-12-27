@@ -129,3 +129,17 @@ export function cullToRect<T extends { position: NormalizedPoint }>(items: T[], 
     (o) => o.position.x >= r.minX && o.position.x <= r.maxX && o.position.y >= r.minY && o.position.y <= r.maxY,
   );
 }
+
+export interface View {
+  size: Size;
+  /** Камера «вписать в экран» для этого размера. */
+  fit: Camera;
+}
+
+/** Камера после смены размера области: общий план вписывается заново, приближенная карта сохраняет зум (в % от «вписать») и центр обзора. */
+export function refitCamera(cam: Camera, from: View, to: View): Camera {
+  const zoom = cam.scale / from.fit.scale;
+  if (zoom < 1.001) return to.fit; // допуск на погрешность дробей
+  const center = screenToCanvas({ x: from.size.width / 2, y: from.size.height / 2 }, cam);
+  return focusCamera(center, to.size, zoom * to.fit.scale);
+}

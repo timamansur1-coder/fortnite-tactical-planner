@@ -22,7 +22,7 @@ const LEGEND: Partial<Record<string, SpriteKind[]>> = {
   npc: ['npc'],
 };
 
-/** Поиск локации: выбор из списка центрирует камеру на ней с приближением 250%. */
+/** Поиск локации: выбор из списка центрирует камеру на ней с приближением. */
 function PoiSearch() {
   const { pois } = useMapPois();
   const focusOn = useEditorStore((st) => st.focusOn);

@@ -37,3 +37,13 @@ export function activeFocus(snap: StageSnapshot, sel: TacticalSelection | null):
   const note = snap.annotations[0];
   return note ? { center: note.position } : null;
 }
+
+/** Space без круга (точка, маршрут): 250% от «вписать в экран». */
+export const SPOT_FOCUS_ZOOM = 2.5;
+
+/** Сколько единиц сетки видно по короткой стороне экрана после перехода к POI: локация занимает большую часть карты. */
+const POI_VIEW_SPAN = 800;
+
+/** Масштаб камеры для перехода к POI. */
+export const poiFocusScale = (viewport: { width: number; height: number }, mapSize: number): number =>
+  Math.min(viewport.width, viewport.height) / ((POI_VIEW_SPAN / 10000) * mapSize);

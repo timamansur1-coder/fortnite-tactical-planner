@@ -120,7 +120,7 @@ export function TopBar() {
   const SaveIcon = saveStatus === 'error' ? CircleAlert : saveStatus === 'saved' ? Check : LoaderCircle;
 
   return (
-    <header className={`${p.panel} ${s.bar}`}>
+    <header className={`${p.panel} ${s.bar} ${live ? s.inLive : ''}`}>
       <div className={s.brand}>
         <Crosshair size={18} color="var(--accent)" aria-hidden />
         <span className={s.brandText}>Tactical Planner</span>

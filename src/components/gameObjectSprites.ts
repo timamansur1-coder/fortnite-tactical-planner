@@ -1,4 +1,5 @@
 import type { MapObject, MapObjectType } from '../types';
+import { LOOT_ICON_ZOOM } from '../domain/lootVisibility';
 
 /** Вид иконки: тип объекта + редкий сундук (определяется по подписи из CLASS_RULES). */
 export type SpriteKind = MapObjectType | 'chest_rare';
@@ -9,7 +10,10 @@ export const RARE_CHEST_LABEL = 'Редкий сундук';
 export const spriteKind = (o: Pick<MapObject, 'type' | 'label'>): SpriteKind =>
   o.type === 'chest' && o.label === RARE_CHEST_LABEL ? 'chest_rare' : o.type;
 
-/** Цвет мини-точки на общем плане. */
+/** Порядок рисования: больше — выше. */
+export const drawRank = (o: Pick<MapObject, 'type' | 'label'>): number => ({ chest_rare: 2, chest: 1 } as Partial<Record<SpriteKind, number>>)[spriteKind(o)] ?? 0;
+
+/** Цвет точки до LOOT_ICON_ZOOM. */
 export const KIND_COLOR: Record<SpriteKind, string> = {
   chest: '#F5C542',
   chest_rare: '#38BDF8',
@@ -20,12 +24,22 @@ export const KIND_COLOR: Record<SpriteKind, string> = {
   vehicle: '#F87171',
 };
 
-/** Показ объекта от зума (% от «вписать»): точка 5–7 px → спрайт 14–18 px → спрайт 20–24 px. Размеры — в пикселях экрана. */
+/** Форма точки (многоугольник в единицах радиуса): вид узнаётся не только по цвету. */
+export const DOT_SHAPE: Record<SpriteKind, 'circle' | [number, number][]> = {
+  chest: [[-0.85, -0.85], [0.85, -0.85], [0.85, 0.85], [-0.85, 0.85]], // квадрат
+  chest_rare: [[0, -1.3], [1.3, 0], [0, 1.3], [-1.3, 0]], // ромб
+  ammo_box: [[0, -1.15], [1.15, 0.9], [-1.15, 0.9]], // треугольник
+  vehicle: 'circle',
+  floor_loot: [[-1.15, -0.9], [1.15, -0.9], [0, 1.15]], // треугольник вниз
+  vending_machine: [[-0.55, -1.2], [0.55, -1.2], [0.55, 1.2], [-0.55, 1.2]], // столбик
+  npc: [[-0.4, -1.2], [0.4, -1.2], [0.4, -0.4], [1.2, -0.4], [1.2, 0.4], [0.4, 0.4], [0.4, 1.2], [-0.4, 1.2], [-0.4, 0.4], [-1.2, 0.4], [-1.2, -0.4], [-0.4, -0.4]], // плюс
+};
+
+/** Показ объекта от зума (% от «вписать»): точка 6–9 px → с LOOT_ICON_ZOOM значок 16–20 px. Размеры — в пикселях экрана. */
 export function objectLod(zoomPct: number): { sprite: boolean; size: number } {
   const t = (a: number, b: number) => Math.min(1, Math.max(0, (zoomPct - a) / (b - a)));
-  if (zoomPct < 120) return { sprite: false, size: 5 + 2 * t(50, 120) };
-  if (zoomPct <= 220) return { sprite: true, size: 14 + 4 * t(120, 220) };
-  return { sprite: true, size: 20 + 4 * t(220, 350) };
+  if (zoomPct < LOOT_ICON_ZOOM) return { sprite: false, size: 6 + 3 * t(100, LOOT_ICON_ZOOM) };
+  return { sprite: true, size: 16 + 4 * t(LOOT_ICON_ZOOM, 1600) };
 }
 
 /** Радиус зоны попадания маркера в разметке, px экрана: сам маркер + запас, не меньше 8. */
