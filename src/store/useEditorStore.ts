@@ -4,9 +4,9 @@ import type {
   ControlZone,
   EditorTool,
   GameMode,
-  LayerId,
   LayerVisibility,
   LineStyle,
+  LootModes,
   MapAnnotation,
   MapObjectType,
   NormalizedPoint,
@@ -23,6 +23,7 @@ import { createEmptyStrategy, resizePlayers } from '../domain/strategy';
 import * as edit from '../domain/stageEdit';
 import * as timeline from '../domain/timeline';
 import { DEFAULT_ZONE_RADIUS, STORM_COLORS, STORM_LABELS } from '../domain/constants';
+import { nextLootMode, parseLootModes } from '../domain/lootVisibility';
 import { stormRadiusFor } from './useStormPhasesStore';
 import { emptyHistory, record, redo as redoHistory, undo as undoHistory, type History } from '../domain/history';
 
@@ -47,6 +48,24 @@ export interface StormSettings {
 
 const DEFAULT_ZONE_COLOR = '#A855F7';
 
+const LOOT_MODES_KEY = 'ftp:loot-modes';
+
+// localStorage, а не IndexedDB: читается синхронно, до первого кадра карты. Недоступно — работаем без сохранения.
+function loadLootModes(): LootModes {
+  try {
+    return parseLootModes(localStorage.getItem(LOOT_MODES_KEY));
+  } catch {
+    return parseLootModes(null);
+  }
+}
+function saveLootModes(modes: LootModes): void {
+  try {
+    localStorage.setItem(LOOT_MODES_KEY, JSON.stringify(modes));
+  } catch {
+    // выбор действует до закрытия вкладки
+  }
+}
+
 /** Шаг истории: стратегия и этап, на котором была правка (undo/redo переключают на него). */
 export interface HistoryEntry {
   strategy: Strategy;
@@ -58,6 +77,8 @@ interface EditorState {
   activeStage: StageId;
   activeTool: EditorTool;
   layers: LayerVisibility;
+  /** Показ объектов карты по типам; переживает перезагрузку. */
+  lootModes: LootModes;
   authoringMode: boolean;
   /** Live Match Mode: свёрнутые панели, крупные кнопки этапов и инструментов — для игры на втором мониторе/планшете. */
   liveMode: boolean;
@@ -91,7 +112,9 @@ interface EditorState {
   updatePlayer: (id: string, patch: Partial<Omit<Player, 'id'>>) => void;
   setActiveStage: (stage: StageId) => void;
   setActiveTool: (tool: EditorTool) => void;
-  toggleLayer: (layer: LayerId) => void;
+  toggleLayer: (layer: keyof LayerVisibility) => void;
+  /** авто → всегда → скрыт → авто. */
+  cycleLootMode: (type: MapObjectType) => void;
   setAuthoringMode: (on: boolean) => void;
   setAuthoringType: (type: MapObjectType) => void;
   selectObject: (id: string | null) => void;
@@ -169,12 +192,6 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
   activeTool: 'select',
   layers: {
     poi: true,
-    chest: true,
-    ammo_box: true,
-    floor_loot: true,
-    npc: true,
-    vending_machine: true,
-    vehicle: true,
     zones: true,
     storm: true,
     bus: true,
@@ -182,6 +199,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     annotations: true,
     transitions: true,
   },
+  lootModes: loadLootModes(),
   authoringMode: false,
   liveMode: false,
   setLiveMode: (liveMode) => set(liveMode ? { liveMode, authoringMode: false, selectedObjectId: null } : { liveMode }),
@@ -248,6 +266,11 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
   setActiveStage: (activeStage) => set({ activeStage, selection: null, routeDraft: null, busDraft: null }),
   setActiveTool: (activeTool) => set({ activeTool, selection: null, routeDraft: null, busDraft: null }),
   toggleLayer: (layer) => set((st) => ({ layers: { ...st.layers, [layer]: !st.layers[layer] } })),
+  cycleLootMode: (type) => {
+    const lootModes = { ...get().lootModes, [type]: nextLootMode(get().lootModes[type]) };
+    set({ lootModes });
+    saveLootModes(lootModes);
+  },
   // Разметка и тактика не пересекаются: вход в разметку снимает тактическое выделение, выход — выделение объекта.
   setAuthoringMode: (authoringMode) =>
     set(authoringMode ? { authoringMode, selection: null, routeDraft: null, busDraft: null } : { authoringMode, selectedObjectId: null }),

@@ -31,9 +31,11 @@ import { ghostTrails } from '../domain/timeline';
 import { getMapStage, registerMapStage } from './mapExport';
 import { STAGES, TOOLS } from '../domain/constants';
 import { activeFocus } from '../domain/liveFocus';
+import { POI_FOCUS_ZOOM, isLootVisible } from '../domain/lootVisibility';
 import { isControl, isTextEntry } from './keys';
 import s from './CanvasArea.module.css';
 import { MapQuickBar } from './MapQuickBar';
+import { LootBar } from './LootBar';
 
 const ZOOM_STEP = 1.15;
 const MIN_ZOOM = 0.5; // относительно «вписать в экран»
@@ -44,9 +46,9 @@ const SMALL_MARKERS_BELOW = 60; // % зума, ниже которого мар�
 const SMALL_MARKER_FACTOR = 0.6;
 const ROUTE_MIN_GAP_PX = 6; // точки маршрута ближе этого (px экрана) считаются одной — двойной клик
 const ZONE_DRAG_MIN_PX = 6; // протяжка короче — зона с радиусом по умолчанию
-export const POI_FOCUS_ZOOM = 2.5; // переход к POI: 250% от «вписать в экран»
 const LANDMARKS_FROM_ZOOM = 140; // % зума: мелкие ориентиры подписываются только при приближении
 const CLICK_SLOP_PX = 4; // сдвиг мыши больше — это пан, а не клик по POI
+const TAP_SLOP_PX = 10; // то же для пальца: он дрожит сильнее мыши
 const CULL_MARGIN_PX = 40; // запас вокруг экрана: маркер у края не «моргает» при пане
 const CALIBRATION_HINT = {
   exact: 'POI откалиброваны под эту карту: подписи рисуются поверх чистой карты, клик — переход',
@@ -101,6 +103,7 @@ export function MapCanvas() {
   const tool = useEditorStore((st) => st.activeTool);
   const authoring = useEditorStore((st) => st.authoringMode);
   const layers = useEditorStore((st) => st.layers);
+  const lootModes = useEditorStore((st) => st.lootModes);
   const showPoi = layers.poi;
   const authoringType = useEditorStore((st) => st.authoringType);
   const selectedId = useEditorStore((st) => st.selectedObjectId);
@@ -108,7 +111,6 @@ export function MapCanvas() {
   const allObjects = useMapObjectsStore((st) => st.objects);
   const addObject = useMapObjectsStore((st) => st.addObject);
   const moveObject = useMapObjectsStore((st) => st.moveObject);
-  const objects = useMemo(() => allObjects.filter((o) => layers[o.type]), [allObjects, layers]);
   const canDragMarker = useCallback(() => !spaceRef.current, []);
 
   const strategy = useEditorStore((st) => st.strategy);
@@ -145,9 +147,15 @@ export function MapCanvas() {
   const imageUrl = map?.data ? (showPoi && !calibrated ? map.data.imageWithPoisUrl : map.data.imageUrl) : null;
   const { image, status } = useHtmlImage(imageUrl);
   const poiDownRef = useRef<{ x: number; y: number } | null>(null);
+  const tapRef = useRef(false); // текущее касание — тап: один палец и почти без сдвига
   const focusOn = useEditorStore((st) => st.focusOn);
 
   const fit = useMemo(() => fitCamera(size, MAP_SIZE, FIT_PADDING), [size]);
+  const zoomPct = cam ? Math.round((cam.scale / fit.scale) * 100) : 100;
+  const objects = useMemo(
+    () => allObjects.filter((o) => isLootVisible(lootModes[o.type], zoomPct, authoring)),
+    [allObjects, lootModes, zoomPct, authoring],
+  );
 
   // Переход к POI из поиска или по клику на метку: центр + зум 250%. Ресайз окна не повторяет переход.
   const focusRequest = useEditorStore((st) => st.focusRequest);
@@ -228,7 +236,7 @@ export function MapCanvas() {
       if (ed.authoringMode) {
         const obj = useMapObjectsStore.getState().objects.find((o) => o.id === ed.selectedObjectId);
         // удаляем только видимый выбранный объект и только в режиме разметки
-        if (!obj || !vis[obj.type]) return;
+        if (!obj || ed.lootModes[obj.type] === 'hidden') return;
         e.preventDefault();
         useMapObjectsStore.getState().deleteObject(obj.id);
         ed.selectObject(null);
@@ -313,6 +321,7 @@ export function MapCanvas() {
     if (!el) return;
     const pts = new Map<number, { x: number; y: number }>();
     let moved = false;
+    let start = { x: 0, y: 0 };
     let blocked = false; // палец лёг на перетаскиваемый элемент — им управляет Konva
     const local = (e: PointerEvent) => {
       const r = el.getBoundingClientRect();
@@ -325,9 +334,14 @@ export function MapCanvas() {
       const p = local(e);
       if (pts.size === 0) {
         moved = false;
+        start = p;
+        tapRef.current = true;
         const hit = getMapStage()?.getIntersection(p);
         blocked = !!hit && (hit.draggable() || hit.getAncestors().some((a) => a.draggable()));
-      } else blocked = false; // второй палец — всегда pinch
+      } else {
+        blocked = false; // второй палец — всегда pinch
+        tapRef.current = false;
+      }
       pts.set(e.pointerId, p);
       el.setPointerCapture(e.pointerId);
     };
@@ -337,6 +351,7 @@ export function MapCanvas() {
       const p = local(e);
       const others = [...pts.entries()].filter(([id]) => id !== e.pointerId).map(([, v]) => v);
       pts.set(e.pointerId, p);
+      if (Math.hypot(p.x - start.x, p.y - start.y) > TAP_SLOP_PX) tapRef.current = false;
       if (others.length === 1) {
         const o = others[0]!;
         const d0 = Math.hypot(prev.x - o.x, prev.y - o.y);
@@ -485,7 +500,6 @@ export function MapCanvas() {
     if (id) select({ kind: 'route', id });
   };
 
-  const zoomPct = cam ? Math.round((cam.scale / fit.scale) * 100) : 100;
   const markerScale = (zoomPct < SMALL_MARKERS_BELOW ? SMALL_MARKER_FACTOR : 1) / (cam ? cam.scale : 1);
   // Viewport culling: на холст идут только объекты в видимой области (+ запас).
   const rendered = useMemo(
@@ -568,6 +582,8 @@ export function MapCanvas() {
                           const d = poiDownRef.current;
                           if (e.evt.button === 0 && d && Math.hypot(e.evt.clientX - d.x, e.evt.clientY - d.y) <= CLICK_SLOP_PX) focusOn(p.position);
                         }}
+                        // касание по фигуре Konva не превращает в click; при пане название едет за пальцем, поэтому сдвиг проверяем сами
+                        onTap={() => tapRef.current && focusOn(p.position)}
                       >
                         <Circle radius={p.major ? 4 : 3} fill={p.major ? '#FFFFFF' : '#C9D1D9'} stroke="#0D1117" strokeWidth={1.5} />
                         <Text
@@ -627,6 +643,7 @@ export function MapCanvas() {
         <button className={s.fit} onClick={resetCamera} title="Вписать карту в экран (Fit to Screen)">
           <Maximize size={14} aria-hidden /> <span className={s.fitLabel}>Fit</span>
         </button>
+        <LootBar />
         <MapQuickBar minGap={pxToNormalized(ROUTE_MIN_GAP_PX)} />
       </div>
       <footer className={`${s.status} mono`}>

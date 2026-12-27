@@ -1,0 +1,32 @@
+/* Кнопки лута поверх карты: на десктопе — ряд слева сверху, на телефоне — столбец под Fit */
+.bar { position: absolute; top: 10px; left: 10px; z-index: 5; display: flex; gap: 6px; }
+.btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 4px 10px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: 12px;
+  line-height: 1.2;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.btn:hover { background: var(--panel-hover); }
+.text { display: grid; gap: 2px; }
+.mode { display: inline-flex; align-items: center; gap: 4px; color: var(--text-muted); }
+.always { border-color: var(--accent); }
+.always .mode { color: var(--text); }
+.hidden { border-style: dashed; }
+.hidden .text > :first-child { text-decoration: line-through; }
+.hidden .sprite { opacity: 0.35; filter: grayscale(1); }
+
+@media (max-width: 900px) {
+  .bar { top: 60px; left: auto; right: 10px; flex-direction: column; }
+  .btn { flex-direction: column; justify-content: center; gap: 2px; width: 64px; padding: 4px 2px; font-size: 11px; text-align: center; }
+  .text { justify-items: center; }
+}
