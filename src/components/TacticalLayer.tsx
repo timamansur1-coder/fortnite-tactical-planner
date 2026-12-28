@@ -7,12 +7,12 @@ import { canvasToNormalized, normalizedToCanvas } from '../utils/coordinates';
 import { ANNOTATION_CATEGORIES, TEAM_ROUTE_COLOR } from '../domain/constants';
 import { freeSpot, spotsAround, type Rect } from '../domain/labelLayout';
 import { textWidth } from '../utils/textWidth';
+import { useCanvasFonts } from '../hooks/useCanvasFonts';
 import { segmentMidpoints } from '../domain/stageEdit';
 import type { GhostTrail } from '../domain/timeline';
 
 const INFO = '#3B82F6';
 const OUTLINE = '#0D1117';
-const MONO = 'Consolas, monospace';
 const PLAYER_R = 14; // кружок игрока с обводкой
 const PLAYER_LABEL_MAX = 160;
 const PLAYER_LINE = 11 * 1.25;
@@ -33,8 +33,6 @@ interface Props {
   draftColor: string;
   /** Цвет выделения. */
   accent: string;
-  /** Шрифт подписей на карте. */
-  font: string;
   zoneDraft: { center: NormalizedPoint; radius: number } | null;
   cursor: NormalizedPoint | null;
   /** Названия локаций: рисуются над линиями, но под ручками маршрута и игроками. */
@@ -63,6 +61,7 @@ const radiusToCanvas = (r: number) => (r * MAP_SIZE) / 10000;
 
 export function TacticalLayer(p: Props) {
   const { snapshot, px, interactive, selection } = p;
+  const { ui, mono } = useCanvasFonts();
   const isSel = (kind: TacticalSelection['kind'], id: string) => selection?.kind === kind && selection.id === id;
 
   /** Общие обработчики перетаскиваемого элемента: выделение, запрет drag при Space, зажатие позиции. */
@@ -93,7 +92,7 @@ export function TacticalLayer(p: Props) {
     const player = p.players.find((x) => x.id === pl.playerId);
     const at = discs[i]!;
     const lines = [`${player?.name} · ${player?.role}`, ...(pl.actionLabel ? [pl.actionLabel] : [])];
-    const w = Math.min(PLAYER_LABEL_MAX, Math.max(...lines.map((x) => textWidth(x, `11px ${p.font}`))) + 10);
+    const w = Math.min(PLAYER_LABEL_MAX, Math.max(...lines.map((x) => textWidth(x, `11px ${ui}`))) + 10);
     const h = lines.length * PLAYER_LINE + 6;
     const around = spotsAround(at, w * k, h * k, (PLAYER_R + 1) * k);
     const inside = around.filter((r) => r.x >= 0 && r.y >= 0 && r.x + r.w <= MAP_SIZE / px && r.y + r.h <= MAP_SIZE / px);
@@ -135,7 +134,7 @@ export function TacticalLayer(p: Props) {
               <Circle radius={3 * px} fill={z.color} listening={false} />
               <Label x={0} y={-r - 10 * px}>
                 <Tag fill="rgba(13,17,23,0.9)" stroke={sel ? p.accent : z.color} strokeWidth={1.5 * px} cornerRadius={4 * px} pointerDirection="down" pointerWidth={8 * px} pointerHeight={5 * px} />
-                <Text text={text} padding={4 * px} fontSize={12 * px} fontStyle="bold" fontFamily={MONO} fill={z.color} />
+                <Text text={text} padding={4 * px} fontSize={12 * px} fontStyle="bold" fontFamily={mono} fill={z.color} />
               </Label>
             </Group>
           );
@@ -169,6 +168,7 @@ export function TacticalLayer(p: Props) {
                   y={6 * px}
                   align="center"
                   fontSize={13 * px}
+                  fontFamily={ui}
                   fontStyle="bold"
                   fill="#FFFFFF"
                   shadowColor="#000"
@@ -273,10 +273,10 @@ export function TacticalLayer(p: Props) {
             >
               {isSel('annotation', a.id) && <Circle radius={14} stroke={p.accent} strokeWidth={3} />}
               <Circle radius={10} fill={color} stroke={OUTLINE} strokeWidth={2} />
-              <Text text={cat?.glyph ?? '?'} x={-10} y={-6} width={20} align="center" fontSize={13} fontStyle="bold" fill="#FFFFFF" />
+              <Text text={cat?.glyph ?? '?'} x={-10} y={-6} width={20} align="center" fontSize={13} fontFamily={ui} fontStyle="bold" fill="#FFFFFF" />
               <Label x={14} y={-10}>
                 <Tag fill="rgba(13,17,23,0.85)" stroke={color} strokeWidth={1} cornerRadius={3} />
-                <Text text={a.text || '…'} padding={4} fontSize={12} fill="#E6EDF3" />
+                <Text text={a.text || '…'} padding={4} fontSize={12} fontFamily={ui} fill="#E6EDF3" />
               </Label>
             </Group>
           );
@@ -302,10 +302,10 @@ export function TacticalLayer(p: Props) {
             {label.away && <Line points={[0, 0, label.x + label.w / 2, label.y + label.h / 2]} stroke="#FFFFFF" strokeWidth={1.5} listening={false} />}
             {isSel('player', pl.playerId) && <Circle radius={17} stroke={p.accent} strokeWidth={3} />}
             <Circle radius={12} fill={player.color} stroke={OUTLINE} strokeWidth={2.5} shadowColor="#000" shadowBlur={5} shadowOpacity={0.6} />
-            <Text text={String(idx + 1)} x={-12} y={-7} width={24} align="center" fontSize={14} fontStyle="bold" fontFamily={MONO} fill={OUTLINE} />
+            <Text text={String(idx + 1)} x={-12} y={-7} width={24} align="center" fontSize={14} fontStyle="bold" fontFamily={mono} fill={OUTLINE} />
             <Label x={label.x} y={label.y}>
               <Tag fill="rgba(13,17,23,0.85)" cornerRadius={3} />
-              <Text text={label.text} padding={3} width={label.w} align="center" fontSize={11} lineHeight={1.25} fontFamily={p.font} fill="#FFFFFF" wrap="none" ellipsis />
+              <Text text={label.text} padding={3} width={label.w} align="center" fontSize={11} lineHeight={1.25} fontFamily={ui} fill="#FFFFFF" wrap="none" ellipsis />
             </Label>
           </Group>
         );

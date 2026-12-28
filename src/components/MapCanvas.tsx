@@ -23,6 +23,7 @@ import {
   type Insets,
   type Size,
 } from '../utils/coordinates';
+import { useCanvasFonts } from '../hooks/useCanvasFonts';
 import { useHtmlImage } from '../hooks/useHtmlImage';
 import { useMapPois } from '../hooks/useMapData';
 import { MOBILE_QUERY, useMediaQuery } from '../hooks/useMediaQuery';
@@ -56,8 +57,6 @@ const MOBILE_INSETS: Insets = { top: 58, bottom: 66 }; // ряд лута све
 const MOBILE_LIVE_INSETS: Insets = { top: 120, bottom: 196 }; // Live: две строки сверху, панель этапов и инструментов снизу
 const FLIGHT_MS = 350; // перелёт камеры в Live
 const SELECT_COLOR = '#3B82F6'; // выделение на карте вне Live
-const ARIAL = 'Arial'; // шрифт Konva по умолчанию
-const UI_FONT = "Inter, system-ui, -apple-system, 'Segoe UI', sans-serif"; // как --font-ui
 const GRID_STEP = 1000; // в нормализованных единицах
 const SMALL_MARKERS_BELOW = 60; // % зума, ниже которого маркеры уменьшаются
 const SMALL_MARKER_FACTOR = 0.6;
@@ -79,6 +78,7 @@ const CALIBRATION_HINT = {
 const SOURCE_LABEL = { network: 'API', cache: 'кэш', fallback: 'офлайн' } as const;
 
 function FallbackGrid() {
+  const { mono } = useCanvasFonts();
   const lines = [];
   for (let v = 0; v <= 10000; v += GRID_STEP) {
     const c = normalizedToCanvas({ x: v, y: v }, MAP_SIZE).x;
@@ -90,8 +90,8 @@ function FallbackGrid() {
     );
     if (v < 10000) {
       lines.push(
-        <Text key={`tx${v}`} x={c + 8} y={8} text={String(v)} fontFamily="Consolas, monospace" fontSize={44} fill="#8B949E" />,
-        <Text key={`ty${v}`} x={8} y={c + 8} text={String(v)} fontFamily="Consolas, monospace" fontSize={44} fill="#8B949E" />,
+        <Text key={`tx${v}`} x={c + 8} y={8} text={String(v)} fontFamily={mono} fontSize={44} fill="#8B949E" />,
+        <Text key={`ty${v}`} x={8} y={c + 8} text={String(v)} fontFamily={mono} fontSize={44} fill="#8B949E" />,
       );
     }
   }
@@ -167,7 +167,7 @@ export function MapCanvas() {
   const insets = !mobile ? NO_INSETS : live ? MOBILE_LIVE_INSETS : MOBILE_INSETS;
   const padding = FIT_PADDING[mobile ? 'mobile' : live ? 'live' : 'desktop'];
   const padX = live ? LIVE_LABEL_PAD_X : LABEL_PAD;
-  const font = live ? UI_FONT : ARIAL;
+  const { ui: font } = useCanvasFonts();
   const view = useMemo(() => ({ ...size, insets }), [size, insets]);
   const fit = useMemo(() => fitCamera(view, MAP_SIZE, padding), [view, padding]);
   const accent = useMemo(() => (live ? getComputedStyle(document.documentElement).getPropertyValue('--live-accent').trim() : SELECT_COLOR), [live]);
@@ -763,7 +763,6 @@ export function MapCanvas() {
                 trails={trails}
                 names={names}
                 nameRects={nameRects}
-                font={font}
                 canDrag={canDragMarker}
                 onSelect={select}
                 onMovePlayer={onMovePlayer}

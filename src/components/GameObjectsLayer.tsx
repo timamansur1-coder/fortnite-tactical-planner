@@ -4,6 +4,7 @@ import Konva from 'konva';
 import type { MapObject, MapObjectType, NormalizedPoint } from '../types';
 import { MAP_SIZE } from '../config/mapConfig';
 import { canvasToNormalized, normalizedToCanvas } from '../utils/coordinates';
+import { useCanvasFonts } from '../hooks/useCanvasFonts';
 import { freeRects, type Rect } from '../domain/labelLayout';
 import { DOT_SHAPE, KIND_COLOR, getSprite, hitRadiusPx, objectLod, spriteKind } from './gameObjectSprites';
 
@@ -33,7 +34,7 @@ function captionsThatFit(objects: MapObject[], size: number, markerScale: number
 }
 
 /** Маркер в пикселях экрана, центр в (0,0): точка издалека, спрайт вблизи. Без теней — их цена на тысячах маркеров. */
-function drawMarker(c: CanvasRenderingContext2D, o: MapObject, selected: boolean, lod: Lod, captioned: boolean, live = false): void {
+function drawMarker(c: CanvasRenderingContext2D, o: MapObject, selected: boolean, lod: Lod, captioned: boolean, mono: string, live = false): void {
   const kind = spriteKind(o);
   const r = lod.size / 2;
   if (lod.sprite) {
@@ -60,7 +61,7 @@ function drawMarker(c: CanvasRenderingContext2D, o: MapObject, selected: boolean
   }
   const caption = captionOf(o);
   if (caption && captioned) {
-    c.font = '10px Consolas, monospace';
+    c.font = `10px ${mono}`;
     c.textAlign = 'center';
     c.textBaseline = 'top';
     c.lineWidth = 3;
@@ -140,6 +141,7 @@ function useFadeIn(shown: MapObjectType[], live: boolean) {
  * не создают тысячи узлов и не участвуют в hit-detection. В разметке — узел на объект (выделение, перетаскивание).
  */
 export const GameObjectsLayer = memo(function GameObjectsLayer(p: Props) {
+  const { mono } = useCanvasFonts();
   const base = objectLod(p.zoomPct);
   // у значков Live нет рамки-бейджа — сам силуэт крупнее
   const lod = p.live && base.sprite ? { ...base, size: base.size * p.iconScale } : base;
@@ -163,7 +165,7 @@ export const GameObjectsLayer = memo(function GameObjectsLayer(p: Props) {
               const at = normalizedToCanvas(o.position, MAP_SIZE);
               c.setTransform(k, 0, 0, k, base.a * at.x + base.e, base.d * at.y + base.f);
               c.globalAlpha = alphas.get(o.type) ?? opacity;
-              drawMarker(c, o, false, lod, captions.has(o.id), p.live);
+              drawMarker(c, o, false, lod, captions.has(o.id), mono, p.live);
             }
             c.restore();
           }}
@@ -203,7 +205,7 @@ export const GameObjectsLayer = memo(function GameObjectsLayer(p: Props) {
           >
             {/* увеличенная зона попадания */}
             <Circle radius={hitRadiusPx(lod.size)} fill="transparent" />
-            <Shape listening={false} perfectDrawEnabled={false} sceneFunc={(ctx) => drawMarker(ctx._context, o, selected, lod, captions.has(o.id))} />
+            <Shape listening={false} perfectDrawEnabled={false} sceneFunc={(ctx) => drawMarker(ctx._context, o, selected, lod, captions.has(o.id), mono)} />
           </Group>
         );
       })}

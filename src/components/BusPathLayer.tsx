@@ -3,12 +3,12 @@ import type Konva from 'konva';
 import type { BusPath, NormalizedPoint } from '../types';
 import { MAP_SIZE } from '../config/mapConfig';
 import { canvasToNormalized, normalizedToCanvas } from '../utils/coordinates';
+import { useCanvasFonts } from '../hooks/useCanvasFonts';
 import { busArrows, busCorridor, busDirection } from '../domain/busPath';
 
 const BUS_COLOR = '#FACC15';
 const OUTLINE = '#0D1117';
 const ACCENT = '#3B82F6';
-const MONO = 'Consolas, monospace';
 
 interface Props {
   path: BusPath | null;
@@ -36,6 +36,7 @@ const flat = (pts: NormalizedPoint[]) => pts.flatMap((p) => {
 
 /** Путь боевого автобуса: коридор планирования, пунктирная линия, стрелки направления, метки старта/финиша. Свой Layer — мышь ловит только он. */
 export function BusPathLayer({ path, draft, cursor, px, busTool, interactive, selected, accent, canDrag, onSelect, onMove }: Props) {
+  const { mono } = useCanvasFonts();
   const handles = path !== null && (busTool || (interactive && selected));
   const dir = path && busDirection(path);
 
@@ -76,7 +77,7 @@ export function BusPathLayer({ path, draft, cursor, px, busTool, interactive, se
     return (
       <Label x={c.x} y={c.y - 14 * px} listening={false}>
         <Tag fill="rgba(13,17,23,0.92)" stroke={BUS_COLOR} strokeWidth={1.5 * px} cornerRadius={4 * px} pointerDirection="down" pointerWidth={8 * px} pointerHeight={5 * px} />
-        <Text text={text} padding={4 * px} fontSize={12 * px} fontStyle="bold" fontFamily={MONO} fill={BUS_COLOR} />
+        <Text text={text} padding={4 * px} fontSize={12 * px} fontStyle="bold" fontFamily={mono} fill={BUS_COLOR} />
       </Label>
     );
   };
