@@ -33,7 +33,7 @@ npm run sync:game
    - Утилита перечисляет карты World Partition (папки `_Generated_`, от 500 ячеек).
    - Для каждой карты выгружает сундуки и считает, у скольких крупных POI из `fortnite-api.com/v1/map` в радиусе 50 м есть хотя бы 5 сундуков.
    - Нужно совпадение не меньше 70% POI. Иначе команда останавливается и просит указать `--map`.
-   - Результат кэшируется по сборке (`.tools/cache/map-root.json`). На 44.00 остров `Vega_Terrain` набрал 13 из 14, остальные карты от 0 до 3 из 14.
+   - Результат кэшируется по сборке (`.tools/cache/map-root.json`). На 44.10 остров `Vega_Terrain` набрал 14 из 15, остальные карты от 0 до 3 из 15.
 4. **Выгрузка:**
    - Берутся все ячейки карты плюс EDL-слои других фич (`…/Content/EDL/<hash>/<Plugin>/<путь карты>/_Generated_/`). В них лежат, например, машины `Valet` и часть сундуков.
    - У каждого актора нужного класса координата считается от `RootComponent` по цепочке `AttachParent` (с поворотом и масштабом). У актора в ячейке World Partition `RelativeLocation` корневого компонента — это уже мировые координаты, смещения ячейки нет.
@@ -46,11 +46,11 @@ npm run sync:game
    - Файл пишется атомарно (сначала `.tmp`) с текущей `mapSignature` и `updatedAt`, по одному объекту на строку.
    - Если объектов 0, файл не записывается.
 
-## Классы (Fortnite 44.00, остров Vega_Terrain)
+## Классы (Fortnite 44.10, остров Vega_Terrain)
 | Тип | Классы | Найдено на карте |
 |---|---|---|
-| chest | `Tiered_Chest_Athena_C`, `Tiered_Chest_Athena_FactionChest_NoLocks_C`, `AlwaysSpawn_NormalChest_C`; `AlwaysSpawn_RareChest_C` (подпись «Редкий сундук») | 1177 (из них 8 редких) |
-| ammo_box | `Tiered_Ammo_Athena_C` | 863 |
+| chest | `Tiered_Chest_Athena_C`, `Tiered_Chest_Athena_FactionChest_NoLocks_C`, `AlwaysSpawn_NormalChest_C`; `AlwaysSpawn_RareChest_C` (подпись «Редкий сундук») | 1232 (из них 9 редких) |
+| ammo_box | `Tiered_Ammo_Athena_C` | 872 |
 | vehicle | `LW_BasicSUV_(Always)Spawner_C`, `Valet_SportsCar_(AlwaysSpawn_)LWSpawner_C` | 124 |
 | floor_loot | `Tiered_Athena_FloorLoot_*_C`, кроме `_Warmup_` | 0: в этом сезоне на карте только лут острова разминки, он за пределами карты |
 | vending_machine | `*VendingMachine*` не из папки `/Props/` | 0: на острове только `BP_Commerce_*VendingMachine*` и `Athena_Prop_Commerce_VendingMachine_Drink_C`, все из папок `/Props/`. Это автоматы с газировкой и пропы окружения, а не торговые автоматы за золото |
