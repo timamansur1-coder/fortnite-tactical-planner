@@ -1,16 +1,21 @@
-import { Fragment } from 'react';
-import { Arrow, Circle, Group, Label, Layer, Line, Tag, Text } from 'react-konva';
+import { Fragment, type ReactNode } from 'react';
+import { Arrow, Circle, Group, Label, Line, Tag, Text } from 'react-konva';
 import type Konva from 'konva';
 import type { LayerVisibility, NormalizedPoint, Player, StageSnapshot, TacticalSelection } from '../types';
 import { MAP_SIZE } from '../config/mapConfig';
 import { canvasToNormalized, normalizedToCanvas } from '../utils/coordinates';
 import { ANNOTATION_CATEGORIES, TEAM_ROUTE_COLOR } from '../domain/constants';
+import { freeSpot, spotsAround, type Rect } from '../domain/labelLayout';
+import { textWidth } from '../utils/textWidth';
 import { segmentMidpoints } from '../domain/stageEdit';
 import type { GhostTrail } from '../domain/timeline';
 
-const ACCENT = '#3B82F6';
+const INFO = '#3B82F6';
 const OUTLINE = '#0D1117';
 const MONO = 'Consolas, monospace';
+const PLAYER_R = 14; // кружок игрока с обводкой
+const PLAYER_LABEL_MAX = 160;
+const PLAYER_LINE = 11 * 1.25;
 const CATEGORY = Object.fromEntries(ANNOTATION_CATEGORIES.map((c) => [c.id, c]));
 
 interface Props {
@@ -26,8 +31,16 @@ interface Props {
   selection: TacticalSelection | null;
   routeDraft: NormalizedPoint[] | null;
   draftColor: string;
+  /** Цвет выделения. */
+  accent: string;
+  /** Шрифт подписей на карте. */
+  font: string;
   zoneDraft: { center: NormalizedPoint; radius: number } | null;
   cursor: NormalizedPoint | null;
+  /** Названия локаций: рисуются над линиями, но под ручками маршрута и игроками. */
+  names: ReactNode;
+  /** Видимые названия на экране (координаты холста × масштаб камеры): подписи игроков и шторма их обходят. */
+  nameRects: { major: Rect[]; minor: Rect[] };
   /** Переходы игроков с предыдущего этапа (пусто — не рисуем). */
   trails: GhostTrail[];
   canDrag: () => boolean;
@@ -69,10 +82,34 @@ export function TacticalLayer(p: Props) {
     },
   });
 
+  // Подписи игроков встают на свободное место: не закрывают крупные названия, друг друга и чужие кружки.
+  const k = p.markerScale / px;
+  const discs = snapshot.placements.map(({ position }) => {
+    const c = toCanvas(position);
+    return { x: c.x / px, y: c.y / px };
+  });
+  const taken = [...p.nameRects.minor, ...discs.map(({ x, y }) => ({ x: x - PLAYER_R * k, y: y - PLAYER_R * k, w: 2 * PLAYER_R * k, h: 2 * PLAYER_R * k }))];
+  const playerLabels = snapshot.placements.map((pl, i) => {
+    const player = p.players.find((x) => x.id === pl.playerId);
+    const at = discs[i]!;
+    const lines = [`${player?.name} · ${player?.role}`, ...(pl.actionLabel ? [pl.actionLabel] : [])];
+    const w = Math.min(PLAYER_LABEL_MAX, Math.max(...lines.map((x) => textWidth(x, `11px ${p.font}`))) + 10);
+    const h = lines.length * PLAYER_LINE + 6;
+    const around = spotsAround(at, w * k, h * k, (PLAYER_R + 1) * k);
+    const inside = around.filter((r) => r.x >= 0 && r.y >= 0 && r.x + r.w <= MAP_SIZE / px && r.y + r.h <= MAP_SIZE / px);
+    const spots = inside.length > 0 ? inside : around;
+    const spot = spots[freeSpot(spots, p.nameRects.major, taken)]!;
+    taken.push(spot);
+    const x = (spot.x - at.x) / k;
+    const y = (spot.y - at.y) / k;
+    const away = Math.hypot(Math.max(x, -x - w, 0), Math.max(y, -y - h, 0)) > PLAYER_R + 6;
+    return { text: lines.join('\n'), w, h, x, y, away };
+  });
+
   const playerColor = (id: string | null) => (id === null ? TEAM_ROUTE_COLOR : p.players.find((pl) => pl.id === id)?.color ?? TEAM_ROUTE_COLOR);
 
   return (
-    <Layer listening={interactive}>
+    <Group listening={interactive}>
       {/* 0. Круги шторма — ниже всего; мышь ловят только обводка и подпись, чтобы не мешать работе внутри круга */}
       {p.layers.storm &&
         snapshot.stormCircles.map((z) => {
@@ -86,7 +123,7 @@ export function TacticalLayer(p: Props) {
               <Circle radius={r} stroke={OUTLINE} strokeWidth={6 * px} opacity={0.55} listening={false} />
               <Circle
                 radius={r}
-                stroke={sel ? ACCENT : z.color}
+                stroke={sel ? p.accent : z.color}
                 strokeWidth={(sel ? 4 : 3) * px}
                 hitStrokeWidth={16 * px}
                 // без этого карта попаданий Konva заливает весь круг и он перехватывает клики внутри
@@ -97,7 +134,7 @@ export function TacticalLayer(p: Props) {
               />
               <Circle radius={3 * px} fill={z.color} listening={false} />
               <Label x={0} y={-r - 10 * px}>
-                <Tag fill="rgba(13,17,23,0.9)" stroke={sel ? ACCENT : z.color} strokeWidth={1.5 * px} cornerRadius={4 * px} pointerDirection="down" pointerWidth={8 * px} pointerHeight={5 * px} />
+                <Tag fill="rgba(13,17,23,0.9)" stroke={sel ? p.accent : z.color} strokeWidth={1.5 * px} cornerRadius={4 * px} pointerDirection="down" pointerWidth={8 * px} pointerHeight={5 * px} />
                 <Text text={text} padding={4 * px} fontSize={12 * px} fontStyle="bold" fontFamily={MONO} fill={z.color} />
               </Label>
             </Group>
@@ -119,7 +156,7 @@ export function TacticalLayer(p: Props) {
               />
               <Circle
                 radius={r}
-                stroke={sel ? ACCENT : z.color}
+                stroke={sel ? p.accent : z.color}
                 strokeWidth={(sel ? 3 : 2) * px}
                 dash={z.style === 'dashed' ? [10 * px, 7 * px] : undefined}
               />
@@ -150,7 +187,9 @@ export function TacticalLayer(p: Props) {
           const common = { points: flat(r.points), tension: r.smooth ? 0.4 : 0, lineCap: 'round' as const, lineJoin: 'round' as const };
           return (
             <Fragment key={r.id}>
-              {sel && <Arrow {...common} stroke={ACCENT} fill={ACCENT} strokeWidth={8 * px} pointerLength={16 * px} pointerWidth={16 * px} opacity={0.6} listening={false} />}
+              {sel && <Arrow {...common} stroke={p.accent} fill={p.accent} strokeWidth={11 * px} pointerLength={12 * px} pointerWidth={12 * px} opacity={0.75} perfectDrawEnabled={false} listening={false} />}
+              {/* тонкая тёмная обводка: линия читается на воде, снегу и траве */}
+              <Arrow {...common} stroke={OUTLINE} fill={OUTLINE} strokeWidth={6 * px} pointerLength={12 * px} pointerWidth={12 * px} listening={false} />
               <Arrow
                 {...common}
                 stroke={color}
@@ -160,14 +199,10 @@ export function TacticalLayer(p: Props) {
                 pointerLength={12 * px}
                 pointerWidth={12 * px}
                 dash={r.style === 'dashed' ? [12 * px, 8 * px] : undefined}
-                shadowColor="#000"
-                shadowBlur={3}
-                shadowOpacity={0.7}
                 onMouseDown={(e) => {
                   if (e.evt.button === 0) p.onSelect({ kind: 'route', id: r.id });
                 }}
               />
-              {sel && interactive && <RouteHandles routeId={r.id} points={r.points} color={color} px={px} canDrag={p.canDrag} onMove={p.onMoveRoutePoint} onInsert={p.onInsertRoutePoint} onRemove={p.onRemoveRoutePoint} />}
             </Fragment>
           );
         })}
@@ -175,6 +210,7 @@ export function TacticalLayer(p: Props) {
       {/* Черновики: маршрут с сегментом до курсора и зона, задаваемая протягиванием */}
       {p.routeDraft && p.routeDraft.length > 0 && (
         <>
+          <Line points={flat(p.cursor ? [...p.routeDraft, p.cursor] : p.routeDraft)} stroke={OUTLINE} strokeWidth={5 * px} opacity={0.6} listening={false} />
           <Line points={flat(p.cursor ? [...p.routeDraft, p.cursor] : p.routeDraft)} stroke={p.draftColor} strokeWidth={3 * px} dash={[6 * px, 6 * px]} listening={false} />
           {p.routeDraft.map((pt, i) => {
             const c = toCanvas(pt);
@@ -186,14 +222,24 @@ export function TacticalLayer(p: Props) {
         <Circle
           {...toCanvas(p.zoneDraft.center)}
           radius={radiusToCanvas(p.zoneDraft.radius)}
-          stroke={ACCENT}
+          stroke={p.accent}
           strokeWidth={2 * px}
           dash={[6 * px, 6 * px]}
-          fill={ACCENT}
+          fill={p.accent}
           opacity={0.5}
           listening={false}
         />
       )}
+
+      {p.names}
+
+      {p.layers.routes &&
+        interactive &&
+        snapshot.routes
+          .filter((r) => isSel('route', r.id))
+          .map((r) => (
+            <RouteHandles key={r.id} accent={p.accent} routeId={r.id} points={r.points} color={playerColor(r.playerId)} px={px} canDrag={p.canDrag} onMove={p.onMoveRoutePoint} onInsert={p.onInsertRoutePoint} onRemove={p.onRemoveRoutePoint} />
+          ))}
 
       {/* Переходы с предыдущего этапа: под заметками и игроками, мышь не ловят */}
       {p.trails.map((t) => {
@@ -215,7 +261,7 @@ export function TacticalLayer(p: Props) {
         snapshot.annotations.map((a) => {
           const c = toCanvas(a.position);
           const cat = CATEGORY[a.category];
-          const color = cat?.color ?? ACCENT;
+          const color = cat?.color ?? INFO;
           return (
             <Group
               key={a.id}
@@ -225,7 +271,7 @@ export function TacticalLayer(p: Props) {
               scaleY={p.markerScale}
               {...dragProps({ kind: 'annotation', id: a.id }, (n) => p.onMoveAnnotation(a.id, n))}
             >
-              {isSel('annotation', a.id) && <Circle radius={14} stroke={ACCENT} strokeWidth={3} />}
+              {isSel('annotation', a.id) && <Circle radius={14} stroke={p.accent} strokeWidth={3} />}
               <Circle radius={10} fill={color} stroke={OUTLINE} strokeWidth={2} />
               <Text text={cat?.glyph ?? '?'} x={-10} y={-6} width={20} align="center" fontSize={13} fontStyle="bold" fill="#FFFFFF" />
               <Label x={14} y={-10}>
@@ -237,7 +283,8 @@ export function TacticalLayer(p: Props) {
         })}
 
       {/* 4. Игроки — всегда сверху */}
-      {snapshot.placements.map((pl) => {
+      {snapshot.placements.map((pl, i) => {
+        const label = playerLabels[i]!;
         const idx = p.players.findIndex((x) => x.id === pl.playerId);
         const player = p.players[idx];
         if (!player) return null;
@@ -251,27 +298,19 @@ export function TacticalLayer(p: Props) {
             scaleY={p.markerScale}
             {...dragProps({ kind: 'player', id: pl.playerId }, (n) => p.onMovePlayer(pl.playerId, n))}
           >
-            {isSel('player', pl.playerId) && <Circle radius={17} stroke={ACCENT} strokeWidth={3} />}
+            {/* подпись отодвинута — линия показывает, чья она */}
+            {label.away && <Line points={[0, 0, label.x + label.w / 2, label.y + label.h / 2]} stroke="#FFFFFF" strokeWidth={1.5} listening={false} />}
+            {isSel('player', pl.playerId) && <Circle radius={17} stroke={p.accent} strokeWidth={3} />}
             <Circle radius={12} fill={player.color} stroke={OUTLINE} strokeWidth={2.5} shadowColor="#000" shadowBlur={5} shadowOpacity={0.6} />
             <Text text={String(idx + 1)} x={-12} y={-7} width={24} align="center" fontSize={14} fontStyle="bold" fontFamily={MONO} fill={OUTLINE} />
-            <Label x={-60} y={15}>
+            <Label x={label.x} y={label.y}>
               <Tag fill="rgba(13,17,23,0.85)" cornerRadius={3} />
-              <Text
-                text={pl.actionLabel ? `${player.name} · ${player.role}
-${pl.actionLabel}` : `${player.name} · ${player.role}`}
-                padding={3}
-                width={120}
-                align="center"
-                fontSize={11}
-                lineHeight={1.25}
-                fill="#FFFFFF"
-                ellipsis
-              />
+              <Text text={label.text} padding={3} width={label.w} align="center" fontSize={11} lineHeight={1.25} fontFamily={p.font} fill="#FFFFFF" wrap="none" ellipsis />
             </Label>
           </Group>
         );
       })}
-    </Layer>
+    </Group>
   );
 }
 
@@ -279,6 +318,7 @@ interface HandlesProps {
   routeId: string;
   points: NormalizedPoint[];
   color: string;
+  accent: string;
   px: number;
   canDrag: () => boolean;
   onMove: (routeId: string, index: number, p: NormalizedPoint) => void;
@@ -287,7 +327,7 @@ interface HandlesProps {
 }
 
 /** Ручки вершин выделенного маршрута: тянуть — сдвиг, «+» на середине отрезка — новая вершина, ПКМ/двойной клик — удалить. */
-function RouteHandles({ routeId, points, color, px, canDrag, onMove, onInsert, onRemove }: HandlesProps) {
+function RouteHandles({ routeId, points, color, accent, px, canDrag, onMove, onInsert, onRemove }: HandlesProps) {
   const remove = (i: number) => (e: Konva.KonvaEventObject<MouseEvent>) => {
     e.evt.preventDefault();
     e.cancelBubble = true;
@@ -323,7 +363,7 @@ function RouteHandles({ routeId, points, color, px, canDrag, onMove, onInsert, o
             y={c.y}
             radius={6 * px}
             fill="#FFFFFF"
-            stroke={ACCENT}
+            stroke={accent}
             strokeWidth={2.5 * px}
             hitStrokeWidth={6 * px}
             draggable

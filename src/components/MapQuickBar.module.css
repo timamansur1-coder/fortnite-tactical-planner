@@ -74,3 +74,26 @@
   .draft { bottom: 66px; }
   .pillLabel { display: none; }
 }
+
+/* Live: те же плашки в новом виде; на телефоне — под кнопками лута, снизу место занято панелью */
+.draftLive {
+  --accent: var(--live-accent);
+  --bg: var(--live-raised);
+  --panel-hover: var(--live-pressed);
+  --border: transparent;
+  bottom: var(--space-4);
+  background: var(--live-surface);
+  border: 0;
+  border-radius: var(--radius-m);
+  box-shadow: var(--shadow-float);
+  backdrop-filter: none;
+}
+.draftLive .draftText { font-size: var(--text-m); }
+.draftLive .pill { min-height: var(--tap); min-width: var(--tap); justify-content: center; border: 0; border-radius: var(--radius-s); font-size: var(--text-m); }
+.draftLive .pill:focus-visible { outline-offset: 2px; }
+.draftLive .primary,
+.draftLive .primary:hover:not(:disabled) { background: var(--live-accent); color: var(--live-on-accent); }
+
+@media (max-width: 900px) {
+  .draftLive { top: calc(4 * var(--space-2) + 2 * var(--tap) + 4 * var(--space-1) + env(safe-area-inset-top)); bottom: auto; }
+}

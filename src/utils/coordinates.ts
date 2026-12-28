@@ -110,6 +110,18 @@ export function focusCamera(p: Point, viewport: Viewport, scale: number): Camera
   return { scale, x: c.x - p.x * scale, y: c.y - p.y * scale };
 }
 
+/** Кадр перелёта от a к b, t = 0..1. Масштаб меняется равномерно по ощущению, точка схождения двух видов стоит на месте — без рывка в сторону. */
+export function interpolateCamera(a: Camera, b: Camera, t: number): Camera {
+  if (t >= 1) return b;
+  if (Math.abs(b.scale / a.scale - 1) < 0.01) {
+    const mix = (from: number, to: number) => from + (to - from) * t;
+    return { scale: mix(a.scale, b.scale), x: mix(a.x, b.x), y: mix(a.y, b.y) };
+  }
+  const scale = a.scale * (b.scale / a.scale) ** t;
+  const still = { x: (b.x * a.scale - a.x * b.scale) / (a.scale - b.scale), y: (b.y * a.scale - a.y * b.scale) / (a.scale - b.scale) };
+  return zoomAtPoint(a, still, scale);
+}
+
 /** Мировые координаты UE → сетка без округления и зажима: чтобы увидеть, что точка вне карты. */
 export function worldToGridRaw(w: Point, c: AffineCalibration): Point {
   return { x: c.ax * w.x + c.bx * w.y + c.cx, y: c.ay * w.x + c.by * w.y + c.cy };

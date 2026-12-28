@@ -5,6 +5,7 @@ import {
   clampNormalized,
   clampScale,
   fitCamera,
+  interpolateCamera,
   isInsideMap,
   normalizedToCanvas,
   refitCamera,
@@ -114,6 +115,24 @@ describe('fitCamera', () => {
   });
   it('defaults padding to 0', () => {
     expect(fitCamera({ width: 500, height: 500 }, 1000)).toEqual({ scale: 0.5, x: 0, y: 0 });
+  });
+});
+
+describe('interpolateCamera', () => {
+  const a = { scale: 0.2, x: 10, y: 20 };
+  const b = { scale: 1.6, x: -900, y: -400 };
+  it('начинается в a, заканчивается ровно в b, масштаб растёт без скачков', () => {
+    const start = interpolateCamera(a, b, 0);
+    expect(start.x).toBeCloseTo(a.x);
+    expect(start.y).toBeCloseTo(a.y);
+    expect(interpolateCamera(a, b, 1)).toEqual(b);
+    const near = interpolateCamera(a, b, 0.9999);
+    expect(near.x).toBeCloseTo(b.x, 0);
+    expect(near.scale).toBeCloseTo(b.scale, 2);
+    expect(interpolateCamera(a, b, 0.5).scale).toBeCloseTo(Math.sqrt(0.2 * 1.6));
+  });
+  it('без смены масштаба — прямой сдвиг', () => {
+    expect(interpolateCamera(a, { ...a, x: 110 }, 0.5)).toEqual({ scale: 0.2, x: 60, y: 20 });
   });
 });
 

@@ -24,6 +24,8 @@
   border-radius: var(--radius);
   cursor: pointer;
 }
+/* Live: «вся карта» и выход */
+.corner { position: absolute; top: var(--space-4); right: var(--space-4); z-index: 5; }
 .fit:hover { background: var(--panel-hover); }
 .status {
   display: flex;
@@ -44,5 +46,6 @@
   .fitLabel { display: none; }
   .status { gap: 10px; padding: 3px 10px; font-size: 11px; overflow: hidden; }
   .extra { display: none; }
-  .statusLive { display: none; }
+  .corner { top: calc(var(--space-2) + env(safe-area-inset-top)); right: var(--space-2); }
+  .key { display: none; }
 }

@@ -1,6 +1,7 @@
 import { Eye, EyeOff, ZoomIn } from 'lucide-react';
 import type { LootMode, MapObjectType } from '../types';
 import s from './LootBar.module.css';
+import l from '../styles/live.module.css';
 import { useEditorStore } from '../store/useEditorStore';
 import { spriteUrl } from './gameObjectSprites';
 
@@ -21,14 +22,15 @@ const BUTTONS: { type: MapObjectType; label: string }[] = [
 export function LootBar() {
   const modes = useEditorStore((st) => st.lootModes);
   const cycle = useEditorStore((st) => st.cycleLootMode);
+  const live = useEditorStore((st) => st.liveMode);
   return (
-    <div className={s.bar} role="group" aria-label="Лут на карте" data-map-overlay>
+    <div className={live ? `${l.group} ${s.liveBar}` : s.bar} role="group" aria-label="Лут на карте" data-map-overlay>
       {BUTTONS.map(({ type, label }) => {
         const mode = modes[type];
         const { Icon, label: modeLabel, hint } = LOOT_MODE_VIEW[mode];
         return (
-          <button key={type} className={`${s.btn} ${s[mode]}`} aria-label={`${label}: ${hint}`} title={`${label}: ${hint}`} onClick={() => cycle(type)}>
-            <img className={s.sprite} src={spriteUrl(type)} width={22} height={22} alt="" />
+          <button key={type} className={live ? `${l.btn} ${s.liveBtn} ${s[`live-${mode}`] ?? ''}` : `${s.btn} ${s[mode]}`} aria-label={`${label}: ${hint}`} title={`${label}: ${hint}`} onClick={() => cycle(type)}>
+            <img className={s.sprite} src={spriteUrl(type, live)} width={22} height={22} alt="" />
             <span className={s.text}>
               <span>{label}</span>
               <span className={s.mode}>

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { CircleAlert, Crosshair, Radio, Download, FolderOpen, Image, LoaderCircle, Check, MoreHorizontal, Redo2, Undo2, Upload } from 'lucide-react';
 import p from './Panel.module.css';
 import s from './TopBar.module.css';
+import l from '../styles/live.module.css';
 import { useEditorStore } from '../store/useEditorStore';
 import { useStrategyLibraryStore, type SaveStatus } from '../store/useStrategyLibraryStore';
 import { GAME_MODES, TEXT_LIMITS } from '../domain/constants';
@@ -120,8 +121,47 @@ export function TopBar() {
 
   const SaveIcon = saveStatus === 'error' ? CircleAlert : saveStatus === 'saved' ? Check : LoaderCircle;
 
+  const overlays = (
+    <>
+      {message && (
+        <div className={`${s.toast} ${message.kind === 'error' ? s.toastError : ''}`} role={message.kind === 'error' ? 'alert' : 'status'}>
+          <span>{message.text}</span>
+          <button className={s.toastClose} onClick={() => setMessage(null)} aria-label="Закрыть сообщение">
+            ×
+          </button>
+        </div>
+      )}
+      {managerOpen && <StrategyManager onClose={() => setManagerOpen(false)} />}
+    </>
+  );
+
+  // в матче — только открыть другую стратегию и отменить правку; остальное — в обычном режиме
+  if (live) {
+    return (
+      <header className={s.liveBar}>
+        <div className={l.group}>
+          <button className={`${l.btn} ${s.liveName}`} onClick={() => setManagerOpen(true)} aria-haspopup="dialog" aria-label={`Стратегия «${name}». Открыть другую`} title="Библиотека стратегий">
+            <FolderOpen size={18} aria-hidden /> <span>{name}</span>
+          </button>
+          <button className={l.btn} onClick={undo} disabled={!canUndo} title="Отменить (Ctrl+Z)" aria-label="Отменить (Ctrl+Z)">
+            <Undo2 size={18} aria-hidden />
+          </button>
+          <button className={l.btn} onClick={redo} disabled={!canRedo} title="Вернуть (Ctrl+Y, Ctrl+Shift+Z)" aria-label="Вернуть (Ctrl+Y, Ctrl+Shift+Z)">
+            <Redo2 size={18} aria-hidden />
+          </button>
+        </div>
+        {(saveStatus === 'error' || persistError) && (
+          <span className={`${l.group} ${s.liveError}`} role="status" title={persistError ?? undefined}>
+            <CircleAlert size={18} aria-hidden /> Не сохраняется
+          </span>
+        )}
+        {overlays}
+      </header>
+    );
+  }
+
   return (
-    <header className={`${p.panel} ${s.bar} ${live ? s.inLive : ''}`}>
+    <header className={`${p.panel} ${s.bar}`}>
       <div className={s.brand}>
         <Crosshair size={18} color="var(--accent)" aria-hidden />
         <span className={s.brandText}>Tactical Planner</span>
@@ -182,7 +222,7 @@ export function TopBar() {
           if (e.target instanceof Element && e.target.closest('button')) setMenuOpen(false);
         }}
       >
-        <button className={`${p.button} ${s.live} ${live ? p.active : ''}`} aria-pressed={live} onClick={() => setLive(!live)} title="Live Match Mode: свернуть панели, крупные кнопки этапов (Tab)">
+        <button className={`${p.button} ${s.live}`} onClick={() => setLive(true)} title="Live Match Mode: свернуть панели, крупные кнопки этапов (Tab)">
           <Radio size={14} aria-hidden /> Live
         </button>
         <span
@@ -216,15 +256,7 @@ export function TopBar() {
         </button>
       </div>
       </div>
-      {message && (
-        <div className={`${s.toast} ${message.kind === 'error' ? s.toastError : ''}`} role={message.kind === 'error' ? 'alert' : 'status'}>
-          <span>{message.text}</span>
-          <button className={s.toastClose} onClick={() => setMessage(null)} aria-label="Закрыть сообщение">
-            ×
-          </button>
-        </div>
-      )}
-      {managerOpen && <StrategyManager onClose={() => setManagerOpen(false)} />}
+      {overlays}
     </header>
   );
 }

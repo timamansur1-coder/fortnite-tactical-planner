@@ -10,15 +10,12 @@
   height: 100dvh;
 }
 
-/* Live Match Mode: боковые панели свёрнуты, вся площадь — карте */
-.live {
-  grid-template-columns: 1fr;
-  grid-template-rows: 48px minmax(0, 1fr) auto;
-  grid-template-areas:
-    'top'
-    'center'
-    'bottom';
+/* Live Match Mode: карта на весь экран, группы кнопок лежат поверх неё в той же ячейке */
+.layout.live {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  background: var(--live-bg);
 }
+.live > main { grid-area: 1 / 1; }
 
 /* На десктопе обёртка панели «прозрачна» для сетки */
 .slot { display: contents; }
@@ -32,8 +29,7 @@
 
 /* Телефон: карта на весь экран, панели — шторки снизу */
 @media (max-width: 900px) {
-  .layout,
-  .live {
+  .layout {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr) auto auto;
     grid-template-areas:

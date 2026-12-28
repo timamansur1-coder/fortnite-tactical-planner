@@ -1,7 +1,7 @@
-import { memo } from 'react';
-import { Circle, Group, Layer, Shape } from 'react-konva';
-import type Konva from 'konva';
-import type { MapObject, NormalizedPoint } from '../types';
+import { memo, useLayoutEffect, useRef } from 'react';
+import { Circle, Group, Shape } from 'react-konva';
+import Konva from 'konva';
+import type { MapObject, MapObjectType, NormalizedPoint } from '../types';
 import { MAP_SIZE } from '../config/mapConfig';
 import { canvasToNormalized, normalizedToCanvas } from '../utils/coordinates';
 import { freeRects, type Rect } from '../domain/labelLayout';
@@ -33,12 +33,12 @@ function captionsThatFit(objects: MapObject[], size: number, markerScale: number
 }
 
 /** Маркер в пикселях экрана, центр в (0,0): точка издалека, спрайт вблизи. Без теней — их цена на тысячах маркеров. */
-function drawMarker(c: CanvasRenderingContext2D, o: MapObject, selected: boolean, lod: Lod, captioned: boolean): void {
+function drawMarker(c: CanvasRenderingContext2D, o: MapObject, selected: boolean, lod: Lod, captioned: boolean, live = false): void {
   const kind = spriteKind(o);
   const r = lod.size / 2;
   if (lod.sprite) {
     c.imageSmoothingQuality = 'high';
-    c.drawImage(getSprite(kind), -r, -r, lod.size, lod.size);
+    c.drawImage(getSprite(kind, live), -r, -r, lod.size, lod.size);
   } else {
     c.beginPath();
     const form = DOT_SHAPE[kind];
@@ -93,6 +93,12 @@ interface Props {
   /** Названия локаций на экране (координаты холста × масштаб камеры) — подписи объектов их обходят. */
   labels: Rect[];
   selectedId: string | null;
+  /** Live: новые значки, появление плавное. */
+  live: boolean;
+  /** Виды лута, показанные при текущем зуме: новый вид в Live проявляется. */
+  shown: MapObjectType[];
+  /** Размер значка Live относительно базового: на телефоне мельче, чтобы значки меньше закрывали друг друга. */
+  iconScale: number;
   canDrag: () => boolean;
   onSelect: (id: string) => void;
   onMove: (id: string, position: NormalizedPoint) => void;
@@ -103,36 +109,70 @@ const setCursor = (e: Konva.KonvaEventObject<MouseEvent>, cursor: string) => {
   if (container) container.style.cursor = cursor;
 };
 
+const FADE_MS = 180;
+const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** Прозрачность вида лута в этот момент; пока кто-то проявляется, слой перерисовывается каждый кадр. */
+function useFadeIn(shown: MapObjectType[], live: boolean) {
+  const groupRef = useRef<Konva.Group>(null);
+  const since = useRef(new Map<MapObjectType, number>());
+  const key = shown.join();
+  useLayoutEffect(() => {
+    const now = performance.now();
+    const instant = !live || reducedMotion();
+    since.current = new Map(shown.map((t) => [t, instant ? -FADE_MS : (since.current.get(t) ?? now)]));
+    if (![...since.current.values()].some((t) => now - t < FADE_MS)) return;
+    const anim = new Konva.Animation(() => {
+      if (performance.now() - now > FADE_MS) anim.stop();
+    }, groupRef.current?.getLayer());
+    anim.start();
+    return () => {
+      anim.stop();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- shown сравнивается по содержимому
+  }, [key, live]);
+  const alpha = (type: MapObjectType) => Math.min(1, (performance.now() - (since.current.get(type) ?? -FADE_MS)) / FADE_MS);
+  return { groupRef, alpha };
+}
+
 /**
  * Вне разметки все маркеры — одна фигура Konva без событий (sceneFunc рисует прямо на canvas): тысячи объектов
  * не создают тысячи узлов и не участвуют в hit-detection. В разметке — узел на объект (выделение, перетаскивание).
  */
 export const GameObjectsLayer = memo(function GameObjectsLayer(p: Props) {
-  const lod = objectLod(p.zoomPct);
+  const base = objectLod(p.zoomPct);
+  // у значков Live нет рамки-бейджа — сам силуэт крупнее
+  const lod = p.live && base.sprite ? { ...base, size: base.size * p.iconScale } : base;
+  const { groupRef, alpha } = useFadeIn(p.shown, p.live);
   const captions = lod.sprite ? captionsThatFit(p.objects, lod.size, p.markerScale, p.labels) : new Set<string>();
   if (!p.interactive) {
     return (
-      <Layer listening={false}>
+      <Group ref={groupRef} listening={false}>
         <Shape
           listening={false}
           perfectDrawEnabled={false}
           sceneFunc={(ctx) => {
             const c = ctx._context;
+            // одна матрица и прозрачность на вид: save/restore на каждый из тысяч объектов заметно дороже
+            const base = c.getTransform();
+            const opacity = c.globalAlpha;
+            const alphas = new Map(p.shown.map((type) => [type, opacity * alpha(type)]));
+            const k = base.a * p.markerScale;
+            c.save();
             for (const o of p.objects) {
               const at = normalizedToCanvas(o.position, MAP_SIZE);
-              c.save();
-              c.translate(at.x, at.y);
-              c.scale(p.markerScale, p.markerScale);
-              drawMarker(c, o, false, lod, captions.has(o.id));
-              c.restore();
+              c.setTransform(k, 0, 0, k, base.a * at.x + base.e, base.d * at.y + base.f);
+              c.globalAlpha = alphas.get(o.type) ?? opacity;
+              drawMarker(c, o, false, lod, captions.has(o.id), p.live);
             }
+            c.restore();
           }}
         />
-      </Layer>
+      </Group>
     );
   }
   return (
-    <Layer>
+    <Group>
       {p.objects.map((o) => {
         const c = normalizedToCanvas(o.position, MAP_SIZE);
         const selected = o.id === p.selectedId;
@@ -167,6 +207,6 @@ export const GameObjectsLayer = memo(function GameObjectsLayer(p: Props) {
           </Group>
         );
       })}
-    </Layer>
+    </Group>
   );
 });

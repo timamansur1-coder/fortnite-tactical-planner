@@ -1,7 +1,7 @@
 # PROJECT_CONTEXT — Fortnite Tactical Planner
 
 > Снимок текущего состояния. Обновляется **перезаписью** (см. `CLAUDE.md`). Архитектура и форматы — `docs/SPEC.md`.
-> Актуально на: 2026-12-28 — **v0.5 в работе** (ветка `v0.5-clean-map`, этапы A → B → C): A и B приняты, доработки после B сделаны, C (дизайн) — в работе, первый экран Live. В `main` — v0.4 + мобильная раскладка.
+> Актуально на: 2026-12-28 — **v0.5 в работе** (ветка `v0.5-clean-map`, этапы A → B → C): A и B приняты, доработки после B сделаны, C (дизайн) — Live готов, акцент «Мята» `#72F5BC`; остальные экраны в работе. В `main` — v0.4 + мобильная раскладка.
 
 ## 1. Суть
 Репозиторий: https://github.com/timamansur1-coder/fortnite-tactical-planner · онлайн: https://timamansur1-coder.github.io/fortnite-tactical-planner/ (деплой — `.github/workflows/deploy.yml` при пуше в `main`; `base` в `vite.config.ts` = `/fortnite-tactical-planner/`, данные грузятся через `import.meta.env.BASE_URL`).
@@ -21,12 +21,16 @@ React 18.3 + TypeScript (strict) + Vite 8 · CSS Modules (`src/styles/theme.css`
 - **База объектов:** `useMapObjectsStore`, ключ `ftp:map-objects:<mapId>` (`MAP_ID = 'br-current'`). MOCK_SAMPLE (5 шт., без `vehicle`) — только если ключа нет.
 - **Датасет объектов** `public/data/objects.json` (`MapObjectsDataset`: 1232 сундука (9 редких), 872 ящика патронов, 124 машины; Fortnite 44.10, сигнатура карты `598c4b9f` = текущая карта API, остров `Vega_Terrain`) — после чтения IndexedDB `syncObjectsDataset` подгружает его, если в нём есть реальные (не MOCK) объекты и локальная база пуста/только MOCK или файл новее последней правки и прошлого датасета; своя база перед заменой → ключ `…:backup-<время>`. Метаданные — `ftp:map-objects-meta:<mapId>`; сигнатура = текущей → зелёная плашка «База актуальна», ≠ → жёлтая «Карта обновилась — база объектов устарела». Собирается `npm run sync:game` (`docs/DATA_SYNC.md`).
 - **sync:game:** ключи AES (fortnite-api.com) + маппинги (uedb.dev, кэш по сборке) → C#-утилита `scripts/cue4parse-cli` (CUE4Parse): остров ищется по сундукам у POI из API, выгружаются ячейки World Partition + EDL-слои; мировая позиция = `RelativeLocation` корневого компонента по цепочке `AttachParent` → `spawnParser` (реальные классы, пропы из `/Props/` отсекаются) → калибровка → атомарная запись.
-- **Live Match Mode** (`liveMode` в `useEditorStore`, Tab или кнопка «Live»): прячет боковые панели и таймлайн, внизу `LiveBar` (план этапа, этапы 01–06, B/S/R, фазы шторма 1–12; кнопки ≥ 44 px). Горячие клавиши по `e.code` вне полей ввода и вне разметки: B/S/R — инструмент (повтор — Select), 1–6 — этап, Tab — Live, короткий Space — камера на активную зону (`domain/liveFocus.ts`). Touch: pointer-события на контейнере карты (1 палец — пан, 2 — pinch), `touch-action: none`.
+- **Live Match Mode** (`liveMode` в `useEditorStore`, Tab или кнопка «Live»): карта на весь экран, поверх неё плавающие группы: слева сверху стратегия и отмена/возврат, под ними лут, справа сверху Fit и «Выйти», внизу `LiveBar` (план и этапы 01–06; инструменты и фазы шторма; на телефоне одна панель). Режим, импорт, экспорт и PNG — только в обычном режиме. Кнопки ≥ 44 px. Горячие клавиши по `e.code` вне полей ввода и вне разметки: B/S/R — инструмент (повтор — Select), 1–6 — этап, Tab — Live, короткий Space — камера на активную зону (`domain/liveFocus.ts`). Touch: pointer-события на контейнере карты (1 палец — пан, 2 — pinch), `touch-action: none`.
 - **Режимы лута** (`domain/lootVisibility.ts`): у каждого типа объектов `auto` (виден с `LOOT_AUTO_ZOOM` = 220%) / `always` / `hidden`, по умолчанию `auto`; в разметке видно всё, кроме `hidden`, при любом зуме. Состояние одно — `lootModes` в `useEditorStore` (кнопки `LootBar` на карте и строки `LayersPanel`), хранится в localStorage `ftp:loot-modes` (синхронно, до первого кадра); недоступно или испорчено → `auto`. Остальные слои — `layers` (вкл/выкл, не сохраняются).
 - **Названия POI** (`domain/labelLayout.ts`, `placeLabels`): для каждого один раз считаются сторона от точки (снизу, сверху, справа, слева) и масштаб, с которого его показывать; видимые не пересекаются ни друг с другом, ни с точками ни при каком зуме, крупные важнее мелких, при приближении название не исчезает, от пана не зависит. Точки крупных видны всегда.
-- **Переход к POI** — `POI_FOCUS_ZOOM` = 800% от «вписать» (сравнивали с 900%: локация видна целиком, картинка чётче). Space к точке без круга — по-прежнему 250% (`SPOT_FOCUS_ZOOM`).
+- **Переход к POI** — `POI_FOCUS_ZOOM`: 800% от «вписать» на компьютере, 900% на телефоне (там же значки Live мельче, 17–18 px: меньше закрывают друг друга). Space к точке без круга — по-прежнему 250% (`SPOT_FOCUS_ZOOM`).
 - **Отступы камеры** (`Insets` в `utils/coordinates.ts`): полосы под кнопки поверх карты; общий план и центр обзора считаются по свободной части.
-- **Live и камера:** при входе/выходе карта вписывается заново (`refitCamera`); приближенная сохраняет зум в % и центр обзора. Обычный ресайз окна камеру не трогает.
+- **Live и камера:** при входе/выходе карта вписывается заново (`refitCamera`); приближенная сохраняет зум в % и центр обзора. Обычный ресайз окна камеру не трогает. Новый размер холста измеряется сразу в layout-эффекте, не дожидаясь ResizeObserver.
+- **Вид Live** (v0.5-C) отделён от остальных экранов: токены `--live-*`, отступы, радиусы, тени и скорости — в `theme.css`, кнопки и группы — `styles/live.module.css`, силуэты лута — `liveSprites.ts` (`getSprite(kind, live)`). Акцент один, `--live-accent`; холст читает его из CSS при входе в Live. Вне Live — прежний `#3B82F6` и прежние значки. Перелёт камеры 350 мс (`flyTo`, только Live), палец или колесо прерывают его; при `prefers-reduced-motion` — сразу.
+- **Подписи на карте:** маршрут с тонкой тёмной обводкой; названия POI рисуются над линиями и зонами, под ручками маршрута и игроками. Подпись игрока ищет свободное место (`spotsAround` + `freeSpot`): не закрывает крупные названия и не выходит за карту; отодвинутая соединена с кружком линией.
+- **Шторм в Live на телефоне:** при выборе фазы этапы и инструменты свёрнуты (стрелка возвращает их), карте остаётся 64% высоты на 390×664 и 72% на 390×844.
+- **Два слоя Konva** (`MapCanvas`): карта + лут и тактика + названия; `BusPathLayer`, `TacticalLayer`, `GameObjectsLayer` — группы внутри них. Каждый лишний холст на весь экран замедляет сдвиг.
 - **Мобильная раскладка** (≤ 900 px, `MOBILE_QUERY`): карта на весь экран, панели — шторки снизу (`App.tsx`), навигация `MobileNav`, инструменты и плашки черновика — `MapQuickBar`, кнопки лута — ряд сверху, Fit под ним. В Live скрыты название, статус, режим и строка состояния.
 - **Рендер объектов:** viewport culling (`visibleGridRect` + `cullToRect`, запас 40 px); вне разметки все маркеры — один Konva `Shape` с `sceneFunc` без событий и теней; в разметке — узел на объект. LOD по зуму (`objectLod`): до `LOOT_ICON_ZOOM` = 700% — точки 6–9 px, у каждого вида своя форма (`DOT_SHAPE`), дальше — спрайты 16–20 px. Сундуки поверх остального лута, редкие — поверх обычных (`drawRank`). Подпись объекта — только у спрайтов и только если не задевает значки, названия POI и другие подписи (`freeRects`). Спрайты 64×64 рисуются программно один раз (`gameObjectSprites.ts`, без картинок и сети), на карте — `drawImage`; редкий сундук = `chest` с подписью «Редкий сундук» (синий).
 - **Стратегии:** библиотека в `useStrategyLibraryStore` (ключи `ftp:strategies`, `ftp:active-strategy-id`), открытая — в `useEditorStore`; правки сразу попадают в библиотеку, запись в IndexedDB — с задержкой 400 мс. Порча данных → копия `ftp:strategies:corrupt-<время>`; ошибка чтения или копии → без записи. Все правки этапа — чистые функции `domain/stageEdit.ts`.
@@ -54,7 +58,7 @@ scripts/lib/writeDataset.ts   общая часть: разбор, провер�
 src/main.tsx, App.tsx         вход; App подключает хранение базы объектов и стратегий (независимо)
 src/types/                    map.ts (Poi с label/major), strategy.ts (Route, ControlZone, StormCircle, MapAnnotation…), editor.ts (EditorTool, LayerId, TacticalSelection)
 src/config/mapConfig.ts       MAP_SIZE, MAP_ID, POI_CALIBRATION + POI_CALIBRATION_REF (сигнатура и границы POI карты калибровки)
-src/utils/coordinates.ts      все переводы координат, зум к точке, fit, focusCamera, калибровка (worldToGridRaw без зажима), visibleGridRect / cullToRect
+src/utils/coordinates.ts      все переводы координат, зум к точке, fit, focusCamera, interpolateCamera (перелёт), калибровка (worldToGridRaw без зажима), visibleGridRect / cullToRect
 src/services/fortniteApi.ts   загрузка /v1/map, разбор ответа, кэш IndexedDB
 src/domain/constants.ts       режимы, роли, этапы, слои, инструменты, палитра, типы маршрутов, категории заметок, пресеты шторма
 src/domain/history.ts         стек Undo/Redo: record (лимит, объединение), undo, redo
@@ -69,7 +73,9 @@ src/domain/liveFocus.ts       activeFocus: куда вести камеру по
 public/data/storm-phases.json фазы 1–12 для профилей br и competitive (собирает sync:game)
 src/store/useStormPhasesStore.ts  загрузка storm-phases.json, активный профиль, stormRadiusFor
 src/components/BusPathLayer.tsx   слой автобуса (линия, стрелки, коридор, ручки концов)
-src/components/LiveBar.tsx        нижняя панель Live Match Mode
+src/components/LiveBar.tsx        план, этапы, инструменты и фазы шторма в Live
+src/components/liveSprites.ts     силуэты лута для Live
+src/styles/live.module.css        группы и кнопки Live со всеми состояниями
 src/domain/lootVisibility.ts      режимы лута: isLootVisible, nextLootMode, parseLootModes, LOOT_AUTO_ZOOM, LOOT_ICON_ZOOM
 src/domain/labelLayout.ts         раскладка подписей: placeLabels (сторона и масштаб названий POI), pickLabel (что под пальцем), freeRects (подписи объектов)
 src/utils/newId.ts                id без crypto.randomUUID: его нет при открытии по http в домашней сети
@@ -99,7 +105,7 @@ src/components/StrategyManager.tsx   модальное окно библиот�
 src/components/mapExport.ts          регистрация Konva Stage и снимок PNG
 src/components/                LayersPanel (+поиск POI, плашка «База актуальна»/«устарела», сообщения датасета, AuthoringPanel)
 ```
-Тесты рядом с кодом: `*.test.ts` (221 шт., 23 файла; v0.5 — `lootVisibility`, `lootModes`, `labelLayout`; v0.4 — `v04`, `stormPhases`, `liveFocus`; v0.2 — `history`, `useEditorStore`, `v02`, `pois`; v0.3 — `v03`, в т.ч. разбор настоящих записей выгрузки Vega).
+Тесты рядом с кодом: `*.test.ts` (226 шт., 23 файла; v0.5 — `lootVisibility`, `lootModes`, `labelLayout`; v0.4 — `v04`, `stormPhases`, `liveFocus`; v0.2 — `history`, `useEditorStore`, `v02`, `pois`; v0.3 — `v03`, в т.ч. разбор настоящих записей выгрузки Vega).
 
 ## 5. Статус этапов
 | Этап | Содержание | Статус |
@@ -118,7 +124,7 @@ src/components/                LayersPanel (+поиск POI, плашка «Ба
 | v0.4-m | мобильная раскладка (PR #1) | ✅ в `main` |
 | v0.5-A | режимы лута, кнопки на карте, касание названий POI | ✅ принято |
 | v0.5-B | Live: центрирование, лишнее убрано; раскладка названий POI, точки/значки лута, зум к POI | ✅ принято; доработки (точки, 4 стороны названий, зум 800%, панель под островом) проверены в браузере |
-| v0.5-C | дизайн | не начат |
+| v0.5-C | дизайн: первый экран Live | ✅ акцент «Мята» `#72F5BC`; остальные экраны в работе |
 
 Прогноз шторма (ML) — отдельный этап v0.6.
 
@@ -154,9 +160,12 @@ src/components/                LayersPanel (+поиск POI, плашка «Ба
 - PNG снимает слои как на экране (скрытые слои и лут в «авто» на общем плане не попадают); размер маркеров на PNG зависит от текущего зума.
 - Статус Draft/Saved — только метка пользователя, к факту сохранения отношения не имеет.
 - `vite preview` в фоне на Windows не завершается остановкой задачи — убивать по PID.
+- Шрифты Inter и JetBrains Mono только названы в CSS, но не загружаются: виден системный шрифт.
+- В Live на 390×844 тоже подписаны 13 из 15 крупных POI, остальные — точками. Если выделен маршрут, касание у его вершины берёт вершину, а не локацию.
 - В корне `.impeccable/` (дизайн-плагин, не трогать) и `coverage/`.
 
 ## 7. Changelog
+- **v0.5-C (Live):** новый вид Live на токенах, силуэты лута, перелёт камеры, свободные места подписей игроков (`freeSpot`), 5 слоёв Konva → 2 (сдвиг карты на видеокарте — на уровне прежнего, ±0,2 мс; в чисто программной отрисовке Biters Bay на телефоне 12,2 → 13,3 мс). +5 тестов.
 - **v0.5-B+:** `placeLabels`/`pickLabel`, отступы камеры под кнопки (`Insets`), зум к POI 800%, нижней навигации в Live нет, `newId`; база 44.10. +4 теста.
 - **v0.5-B:** `labelLayout`, `refitCamera`, `poiFocusScale`; точки разной формы до 700%, подписи объектов без наложений; Live на телефоне без лишнего; исправлено: касание маркера в разметке его не выбирало. +11 тестов.
 - **v0.5-A:** режимы лута авто/всегда/скрыт + `LootBar`, выбор в localStorage; исправлено: касание названия POI не приближало карту. +16 тестов.

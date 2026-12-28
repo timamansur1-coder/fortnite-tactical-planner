@@ -1,5 +1,6 @@
 import type { MapObject, MapObjectType } from '../types';
 import { LOOT_ICON_ZOOM } from '../domain/lootVisibility';
+import { drawLiveSprite } from './liveSprites';
 
 /** Вид иконки: тип объекта + редкий сундук (определяется по подписи из CLASS_RULES). */
 export type SpriteKind = MapObjectType | 'chest_rare';
@@ -135,25 +136,27 @@ const DRAW: Record<SpriteKind, (c: Ctx) => void> = {
   },
 };
 
-const cache = new Map<SpriteKind, HTMLCanvasElement>();
+const cache = new Map<string, HTMLCanvasElement>();
 
 /** Спрайт 64×64 рисуется один раз программно (без картинок и сети: работает офлайн, canvas не «пачкается» для toDataURL). */
-export function getSprite(kind: SpriteKind): HTMLCanvasElement {
-  let s = cache.get(kind);
+export function getSprite(kind: SpriteKind, live = false): HTMLCanvasElement {
+  const key = `${kind}${live}`;
+  let s = cache.get(key);
   if (!s) {
     s = document.createElement('canvas');
     s.width = s.height = SPRITE_PX;
     const c = s.getContext('2d');
-    if (c) DRAW[kind](c);
-    cache.set(kind, s);
+    if (c) live ? drawLiveSprite(c, kind) : DRAW[kind](c);
+    cache.set(key, s);
   }
   return s;
 }
 
-const urls = new Map<SpriteKind, string>();
+const urls = new Map<string, string>();
 /** Тот же спрайт как data-URL — иконка легенды в левой панели совпадает с картой 1-в-1. */
-export function spriteUrl(kind: SpriteKind): string {
-  let u = urls.get(kind);
-  if (!u) urls.set(kind, (u = getSprite(kind).toDataURL()));
+export function spriteUrl(kind: SpriteKind, live = false): string {
+  const key = `${kind}${live}`;
+  let u = urls.get(key);
+  if (!u) urls.set(key, (u = getSprite(kind, live).toDataURL()));
   return u;
 }

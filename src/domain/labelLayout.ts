@@ -125,6 +125,30 @@ export function pickLabel(p: { x: number; y: number }, targets: LabelTarget[], r
   return found;
 }
 
+const overlapArea = (a: Rect, b: Rect): number =>
+  Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+
+/** Лучшее место для подписи (номер в options, раньше — желательнее): где меньше закрыто; важное дороже остального. */
+export function freeSpot(options: Rect[], important: Rect[], other: Rect[]): number {
+  const covered = (r: Rect, taken: Rect[]) => taken.reduce((sum, t) => sum + overlapArea(r, t), 0);
+  const costs = options.map((r) => 1000 * covered(r, important) + covered(r, other));
+  return costs.indexOf(Math.min(...costs));
+}
+
+/** Направления от кружка: сначала снизу, сверху и по бокам, потом между ними. */
+const SPOT_ANGLES = [90, 270, 0, 180, 45, 135, 315, 225, 67, 113, 293, 247, 22, 158, 338, 202].map((a) => (a * Math.PI) / 180);
+
+/** Места для подписи w×h вокруг кружка радиуса gap: вплотную, потом дальше. */
+export function spotsAround({ x, y }: { x: number; y: number }, w: number, h: number, gap: number): Rect[] {
+  return [0, 0.5, 1, 1.5, 2].flatMap((ring) =>
+    SPOT_ANGLES.map((a) => {
+      const d = gap + ring * h;
+      const [dx, dy] = [Math.cos(a), Math.sin(a)];
+      return { x: x - w / 2 + dx * (d + w / 2), y: y - h / 2 + dy * (d + h / 2), w, h };
+    }),
+  );
+}
+
 /** Какие подписи поместятся: не задевают препятствия и уже принятые подписи (кто раньше — тот важнее). */
 export function freeRects(rects: Rect[], obstacles: Rect[]): boolean[] {
   const taken = [...obstacles];

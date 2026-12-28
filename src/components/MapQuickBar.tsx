@@ -27,6 +27,8 @@ export function MapQuickBar({ minGap }: { minGap: number }) {
   const authoring = useEditorStore((st) => st.authoringMode);
   const live = useEditorStore((st) => st.liveMode);
 
+  const draftClass = `${s.draft} ${live ? s.draftLive : ''}`;
+
   const finish = () => {
     const ed = useEditorStore.getState();
     const id = ed.finishRoute(minGap);
@@ -50,7 +52,7 @@ export function MapQuickBar({ minGap }: { minGap: number }) {
       )}
 
       {routeDraft && (
-        <div className={s.draft} role="group" aria-label="Черновик маршрута" data-map-overlay>
+        <div className={draftClass} role="group" aria-label="Черновик маршрута" data-map-overlay>
           <span className={s.draftText}>
             Маршрут · <span className="mono">{routeDraft.length}</span> {pointsWord(routeDraft.length)}
           </span>
@@ -67,7 +69,7 @@ export function MapQuickBar({ minGap }: { minGap: number }) {
       )}
 
       {busDraft && !routeDraft && (
-        <div className={s.draft} role="group" aria-label="Черновик пути автобуса" data-map-overlay>
+        <div className={draftClass} role="group" aria-label="Черновик пути автобуса" data-map-overlay>
           <span className={s.draftText}>Автобус: поставьте конечную точку</span>
           <button className={s.pill} onClick={() => useEditorStore.setState({ busDraft: null })} aria-label="Отменить путь автобуса" title="Отменить (Esc)">
             <X size={15} aria-hidden />

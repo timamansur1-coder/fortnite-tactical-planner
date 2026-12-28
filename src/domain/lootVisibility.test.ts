@@ -23,8 +23,9 @@ describe('isLootVisible', () => {
   });
 
   it('после перехода к POI лут виден, и сразу значками', () => {
-    expect(isLootVisible('auto', POI_FOCUS_ZOOM * 100, false)).toBe(true);
-    expect(POI_FOCUS_ZOOM * 100).toBeGreaterThanOrEqual(LOOT_ICON_ZOOM);
+    const zoom = Math.min(...Object.values(POI_FOCUS_ZOOM)) * 100;
+    expect(isLootVisible('auto', zoom, false)).toBe(true);
+    expect(zoom).toBeGreaterThanOrEqual(LOOT_ICON_ZOOM);
   });
 });
 

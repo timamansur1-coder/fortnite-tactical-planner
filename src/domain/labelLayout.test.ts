@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { freeRects, labelBox, overlaps, pickLabel, placeLabels, type LabelPlace, type MapLabel, type Rect } from './labelLayout';
+import { freeRects, freeSpot, labelBox, overlaps, pickLabel, placeLabels, spotsAround, type LabelPlace, type MapLabel, type Rect } from './labelLayout';
 
 const MAP = 2048;
 const label = (x: number, y: number, over: Partial<MapLabel> = {}): MapLabel => ({ x, y, w: 100, h: 20, dot: 6, from: 0, major: true, ...over });
@@ -88,5 +88,28 @@ describe('freeRects', () => {
   });
   it('касание краями — не перекрытие', () => {
     expect(freeRects([r(0, 0), r(10, 0)], [])).toEqual([true, true]);
+  });
+});
+
+describe('freeSpot', () => {
+  const spots = spotsAround({ x: 100, y: 100 }, 40, 16, 14);
+
+  it('первое место — под кружком; занятый кружок подпись не закрывает', () => {
+    expect(spots[0]!.x).toBeCloseTo(80);
+    expect(spots[0]!.y).toBeCloseTo(114);
+    const disc = { x: 86, y: 86, w: 28, h: 28 };
+    const below = { x: 60, y: 114, w: 80, h: 16 };
+    expect(overlaps(spots[freeSpot(spots, [below], [disc])]!, disc)).toBe(false);
+  });
+  it('обходит занятое; важное обходит, даже если свободного от всего места нет', () => {
+    const name = { x: 60, y: 110, w: 80, h: 16 };
+    expect(freeSpot(spots, [], [])).toBe(0);
+    expect(overlaps(spots[freeSpot(spots, [name], [])]!, name)).toBe(false);
+    const everywhere = { x: 0, y: 0, w: 300, h: 300 };
+    expect(overlaps(spots[freeSpot(spots, [name], [everywhere])]!, name)).toBe(false);
+  });
+  it('если важное закрыто везде — берёт место, где закрыто меньше', () => {
+    const r = (x: number) => ({ x, y: 0, w: 10, h: 10 });
+    expect(freeSpot([r(0), r(6)], [{ x: -50, y: 0, w: 58, h: 10 }, { x: 15, y: 0, w: 50, h: 10 }], [])).toBe(1);
   });
 });
