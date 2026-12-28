@@ -161,8 +161,9 @@ export interface View {
   fit: Camera;
 }
 
-/** Камера после смены размера области: общий план вписывается заново, приближенная карта сохраняет зум (в % от «вписать») и центр обзора. */
-export function refitCamera(cam: Camera, from: View, to: View): Camera {
+/** Камера после смены размера области: общий план вписывается заново, приближенная карта сохраняет зум (в % от «вписать») и центр обзора. Во время перелёта (flightTo — его цель) — сразу вид на цель. */
+export function refitCamera(current: Camera, from: View, to: View, flightTo: Camera | null = null): Camera {
+  const cam = flightTo ?? current;
   const zoom = cam.scale / from.fit.scale;
   if (zoom < 1.001) return to.fit; // допуск на погрешность дробей
   const center = screenToCanvas(viewCenter(from.size), cam);

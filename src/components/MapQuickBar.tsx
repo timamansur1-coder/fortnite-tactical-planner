@@ -17,7 +17,7 @@ const TOOL_ICONS: Record<EditorTool, typeof Circle> = {
 /**
  * Кнопки поверх карты.
  * - Панель черновика (маршрут / автобус): на любом экране — завершить и отменить без клавиатуры.
- * - Быстрые инструменты и «Удалить выделенное»: только на телефоне (на десктопе это в Properties и клавишах).
+ * - Быстрые инструменты (не в Live) и «Удалить выделенное»: только на телефоне (на десктопе это в Properties и клавишах).
  */
 export function MapQuickBar({ minGap }: { minGap: number }) {
   const tool = useEditorStore((st) => st.activeTool);
@@ -78,8 +78,8 @@ export function MapQuickBar({ minGap }: { minGap: number }) {
         </div>
       )}
 
-      {selection && !routeDraft && !busDraft && !authoring && !live && (
-        <div className={`${l.group} ${s.draft} ${s.mobileOnly}`} role="group" aria-label="Выделенный элемент" data-map-overlay>
+      {selection && !routeDraft && !busDraft && !authoring && (
+        <div className={`${draftClass} ${s.mobileOnly}`} role="group" aria-label="Выделенный элемент" data-map-overlay>
           <span className={s.draftText}>Выбрано: {KIND_LABEL[selection.kind] ?? selection.kind}</span>
           <button className={`${l.btn} ${s.pill} ${s.danger}`} onClick={() => useEditorStore.getState().deleteSelection()}>
             <Trash2 size={15} aria-hidden /> {selection.kind === 'player' ? 'Снять' : 'Удалить'}

@@ -214,6 +214,7 @@ export function TacticalLayer(p: Props) {
                 onMouseDown={(e) => {
                   if (e.evt.button === 0) p.onSelect({ kind: 'route', id: r.id });
                 }}
+                onTouchStart={() => p.onSelect({ kind: 'route', id: r.id })}
               />
             </Fragment>
           );

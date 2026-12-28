@@ -232,17 +232,23 @@ export function MapCanvas() {
   // Вход в Live и выход: область карты меняет размер — вписываем карту заново (приближенная сохраняет зум и центр).
   // Перелёт камеры — без prefers-reduced-motion. Палец, мышь или колесо сразу его прерывают.
   const flightRef = useRef(0);
-  const stopFlight = useCallback(() => cancelAnimationFrame(flightRef.current), []);
+  const flightToRef = useRef<Camera | null>(null); // цель текущего перелёта; null — карта стоит
+  const stopFlight = useCallback(() => {
+    cancelAnimationFrame(flightRef.current);
+    flightToRef.current = null;
+  }, []);
   const flyTo = useCallback(
     (to: Camera) => {
       stopFlight();
       const from = camRef.current;
       if (!from || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return setCam(to);
+      flightToRef.current = to;
       const start = performance.now();
       const step = (now: number) => {
         const t = Math.min(1, Math.max(0, (now - start) / FLIGHT_MS));
         setCam(interpolateCamera(from, to, 1 - (1 - t) ** 3)); // быстро трогается, мягко тормозит
         if (t < 1) flightRef.current = requestAnimationFrame(step);
+        else flightToRef.current = null;
       };
       flightRef.current = requestAnimationFrame(step);
     },
@@ -250,11 +256,15 @@ export function MapCanvas() {
   );
   useEffect(() => {
     const el = containerRef.current;
-    el?.addEventListener('pointerdown', stopFlight, true);
+    // кнопки поверх карты (в т.ч. «Выйти») — не касание карты
+    const down = (e: PointerEvent) => {
+      if (!(e.target instanceof Element && e.target.closest('[data-map-overlay]'))) stopFlight();
+    };
+    el?.addEventListener('pointerdown', down, true);
     el?.addEventListener('wheel', stopFlight, true);
     return () => {
       stopFlight();
-      el?.removeEventListener('pointerdown', stopFlight, true);
+      el?.removeEventListener('pointerdown', down, true);
       el?.removeEventListener('wheel', stopFlight, true);
     };
   }, [stopFlight]);
@@ -268,11 +278,12 @@ export function MapCanvas() {
       return;
     }
     // ResizeObserver сообщит новый размер позже — измеряем сразу, чтобы вписать карту без промежуточного кадра
+    const flightTo = flightToRef.current;
     stopFlight();
     const next = { width: el.clientWidth, height: el.clientHeight, insets };
     const nextFit = fitCamera(next, MAP_SIZE, padding);
     setSize({ width: next.width, height: next.height });
-    setCam((c) => c && refitCamera(c, prev, { size: next, fit: nextFit }));
+    setCam((c) => c && refitCamera(c, prev, { size: next, fit: nextFit }, flightTo));
     laidOutRef.current = { size: next, fit: nextFit, live };
   }, [view, fit, live, insets, padding, stopFlight]);
 

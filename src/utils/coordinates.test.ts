@@ -5,6 +5,7 @@ import {
   clampNormalized,
   clampScale,
   fitCamera,
+  focusCamera,
   interpolateCamera,
   isInsideMap,
   normalizedToCanvas,
@@ -166,5 +167,19 @@ describe('refitCamera', () => {
     const b = screenToCanvas({ x: 720, y: 357.5 }, next);
     expect(b.x).toBeCloseTo(a.x);
     expect(b.y).toBeCloseTo(a.y);
+  });
+
+  it('смена экрана во время перелёта → вид на цель перелёта, а не на промежуточный кадр', () => {
+    const spot = { x: 600, y: 900 };
+    const near = (v: typeof from) => focusCamera(spot, v.size, v.fit.scale * 8);
+    for (const [a, b] of [[from, to], [to, from]] as const) {
+      // к общему плану
+      expect(refitCamera(interpolateCamera(near(a), a.fit, 0.5), a, b, a.fit)).toEqual(b.fit);
+      // к локации
+      const cam = refitCamera(interpolateCamera(a.fit, near(a), 0.5), a, b, near(a));
+      expect(cam.scale).toBeCloseTo(near(b).scale);
+      expect(cam.x).toBeCloseTo(near(b).x);
+      expect(cam.y).toBeCloseTo(near(b).y);
+    }
   });
 });
