@@ -103,6 +103,12 @@ describe('fitCamera', () => {
     expect(cam.scale).toBe(0.25);
     expect(cam).toEqual({ scale: 0.25, x: 250, y: 50 });
   });
+  it('оставляет место кнопкам: карта вписана и отцентрирована между полосами', () => {
+    const cam = fitCamera({ width: 390, height: 500, insets: { top: 60, bottom: 80 } }, 2000, 10);
+    expect(cam.scale * 2000).toBeCloseTo(340); // 500 − 60 − 80 − 2·10
+    expect(cam.y).toBeCloseTo(70);
+    expect(cam.x).toBeCloseTo(25);
+  });
   it('never returns zero or negative scale for tiny viewports', () => {
     expect(fitCamera({ width: 10, height: 10 }, 2000, 50).scale).toBeGreaterThan(0);
   });

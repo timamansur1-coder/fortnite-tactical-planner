@@ -6,6 +6,7 @@ import type { EditorTool, NormalizedPoint } from '../types';
 import { MAP_SIZE } from '../config/mapConfig';
 import {
   canvasToNormalized,
+  canvasToScreen,
   clampScale,
   cullToRect,
   fitCamera,
@@ -14,13 +15,16 @@ import {
   normalizedToCanvas,
   refitCamera,
   screenToCanvas,
+  viewCenter,
   visibleGridRect,
   zoomAtPoint,
   type Camera,
+  type Insets,
   type Size,
 } from '../utils/coordinates';
 import { useHtmlImage } from '../hooks/useHtmlImage';
 import { useMapPois } from '../hooks/useMapData';
+import { MOBILE_QUERY, useMediaQuery } from '../hooks/useMediaQuery';
 import { useEditorStore } from '../store/useEditorStore';
 import { useMapObjectsStore } from '../store/useMapObjectsStore';
 import { GameObjectsLayer } from './GameObjectsLayer';
@@ -31,8 +35,8 @@ import { TEAM_ROUTE_COLOR } from '../domain/constants';
 import { ghostTrails } from '../domain/timeline';
 import { getMapStage, registerMapStage } from './mapExport';
 import { STAGES, TOOLS } from '../domain/constants';
-import { SPOT_FOCUS_ZOOM, activeFocus, poiFocusScale } from '../domain/liveFocus';
-import { labelScales } from '../domain/labelLayout';
+import { POI_FOCUS_ZOOM, SPOT_FOCUS_ZOOM, activeFocus } from '../domain/liveFocus';
+import { labelBox, pickLabel, placeLabels } from '../domain/labelLayout';
 import { isLootVisible } from '../domain/lootVisibility';
 import { isControl, isTextEntry } from './keys';
 import s from './CanvasArea.module.css';
@@ -42,16 +46,18 @@ import { LootBar } from './LootBar';
 const ZOOM_STEP = 1.15;
 const MIN_ZOOM = 0.5; // относительно «вписать в экран»
 const MAX_ZOOM = 16;
-const FIT_PADDING = 24;
+const FIT_PADDING = { desktop: 24, mobile: 8 };
+/** Место под кнопки поверх карты: на общем плане они не закрывают остров. */
+const NO_INSETS: Insets = { top: 0, bottom: 0 };
+const MOBILE_INSETS: Insets = { top: 58, bottom: 66 }; // ряд лута сверху, инструменты и Fit снизу
 const GRID_STEP = 1000; // в нормализованных единицах
 const SMALL_MARKERS_BELOW = 60; // % зума, ниже которого маркеры уменьшаются
 const SMALL_MARKER_FACTOR = 0.6;
 const ROUTE_MIN_GAP_PX = 6; // точки маршрута ближе этого (px экрана) считаются одной — двойной клик
 const ZONE_DRAG_MIN_PX = 6; // протяжка короче — зона с радиусом по умолчанию
 const LANDMARKS_FROM_ZOOM = 1.4; // от «вписать»: мелкие ориентиры подписываются только при приближении
-const LABEL_TOP = 6; // название POI занимает место от верха кружка…
-const LABEL_TEXT_Y = 7; // …текст ниже точки…
-const LABEL_PAD = 4; // …и обводка с зазором
+const LABEL_PAD = 2; // обводка названия POI с зазором
+const POI_HIT_PX = { mouse: 8, touch: 22 }; // радиус нажатия вокруг точки: для пальца зона 44 px
 const CLICK_SLOP_PX = 4; // сдвиг мыши больше — это пан, а не клик по POI
 const TAP_SLOP_PX = 10; // то же для пальца: он дрожит сильнее мыши
 const CULL_MARGIN_PX = 40; // запас вокруг экрана: маркер у края не «моргает» при пане
@@ -98,6 +104,7 @@ export function MapCanvas() {
   const [cam, setCam] = useState<Camera | null>(null);
   const [cursor, setCursor] = useState<NormalizedPoint | null>(null);
   const [panning, setPanning] = useState(false);
+  const [overPoi, setOverPoi] = useState(false);
   const panRef = useRef<{ x: number; y: number } | null>(null);
   const spaceRef = useRef(false);
   const spaceUsedRef = useRef(false); // Space использовали для пана — по отпусканию зум не сбрасываем
@@ -155,7 +162,11 @@ export function MapCanvas() {
   const tapRef = useRef(false); // текущее касание — тап: один палец и почти без сдвига
   const focusOn = useEditorStore((st) => st.focusOn);
 
-  const fit = useMemo(() => fitCamera(size, MAP_SIZE, FIT_PADDING), [size]);
+  const mobile = useMediaQuery(MOBILE_QUERY);
+  const live = useEditorStore((st) => st.liveMode);
+  const insets = mobile ? MOBILE_INSETS : NO_INSETS;
+  const view = useMemo(() => ({ ...size, insets }), [size, insets]);
+  const fit = useMemo(() => fitCamera(view, MAP_SIZE, mobile ? FIT_PADDING.mobile : FIT_PADDING.desktop), [view, mobile]);
   const zoomPct = cam ? Math.round((cam.scale / fit.scale) * 100) : 100;
   // сундуки рисуются поверх остального лута, редкие — поверх обычных
   const ordered = useMemo(() => [...allObjects].sort((a, b) => drawRank(a) - drawRank(b)), [allObjects]);
@@ -164,44 +175,66 @@ export function MapCanvas() {
     [ordered, lootModes, zoomPct, authoring],
   );
 
-  // Названия POI: крупные раньше мелких; каждое появляется с масштаба, где не задевает более важные.
+  // Названия POI: крупные раньше мелких; каждое появляется с масштаба, где не задевает более важные. Точки крупных видны всегда.
   const poiLabels = useMemo(() => {
     const labels = pois.map((poi) => {
       const text = poi.major ? poi.name.toUpperCase() : poi.name;
-      const fontSize = poi.major ? 13 : 11;
+      const fontSize = poi.major && !mobile ? 13 : 11;
       const spacing = poi.major ? 0.5 : 0;
       const textW = textWidth(text, fontSize, poi.major, spacing);
-      const box = { w: textW + 2 * LABEL_PAD, h: LABEL_TOP + LABEL_TEXT_Y + fontSize + LABEL_PAD };
-      return { poi, major: poi.major, text, fontSize, spacing, textW, ...box, ...normalizedToCanvas(poi.position, MAP_SIZE), from: poi.major ? 0 : fit.scale * LANDMARKS_FROM_ZOOM };
+      return {
+        poi,
+        major: poi.major,
+        text,
+        fontSize,
+        spacing,
+        w: textW + 2 * LABEL_PAD,
+        h: fontSize + 2 * LABEL_PAD,
+        dot: poi.major ? 6 : 5,
+        ...normalizedToCanvas(poi.position, MAP_SIZE),
+        from: poi.major ? 0 : fit.scale * LANDMARKS_FROM_ZOOM,
+      };
     });
-    const scales = labelScales(labels, fit.scale);
-    return labels.map((l, i) => ({ ...l, from: scales[i] ?? l.from }));
-  }, [pois, fit.scale]);
+    const places = placeLabels(labels, MAP_SIZE, fit.scale);
+    return labels.map((l, i) => ({ ...l, from: places[i]!.from, box: labelBox(l, places[i]!.side) }));
+  }, [pois, fit.scale, mobile]);
   const camScale = cam?.scale ?? 0;
-  const shownLabels = useMemo(() => (showPoi ? poiLabels.filter((l) => camScale >= l.from) : []), [showPoi, poiLabels, camScale]);
-  const labelRects = useMemo(
-    () => shownLabels.map((l) => ({ x: l.x * camScale - l.w / 2, y: l.y * camScale - LABEL_TOP, w: l.w, h: l.h })),
-    [shownLabels, camScale],
+  /** Точки на экране: у крупных — всегда, название — только если помещается. */
+  const shownPois = useMemo(
+    () => (showPoi ? poiLabels.filter((l) => l.major || camScale >= l.from).map((l) => ({ ...l, named: camScale >= l.from })) : []),
+    [showPoi, poiLabels, camScale],
   );
+  const labelRects = useMemo(
+    () => shownPois.filter((l) => l.named).map(({ x, y, box }) => ({ ...box, x: x * camScale + box.x, y: y * camScale + box.y })),
+    [shownPois, camScale],
+  );
+  /** Локация под указателем: видимое название или ближайшая точка. */
+  const poiAt = (p: { x: number; y: number } | null | undefined, radius: number) => {
+    if (!p || !cam || authoring || tool !== 'select') return undefined;
+    const targets = shownPois.map((l) => {
+      const c = canvasToScreen(l, cam);
+      return { ...c, box: l.named ? { ...l.box, x: c.x + l.box.x, y: c.y + l.box.y } : null };
+    });
+    return shownPois[pickLabel(p, targets, radius)]?.poi;
+  };
 
   // Вход в Live и выход: область карты меняет размер — вписываем карту заново (приближенная сохраняет зум и центр).
-  const live = useEditorStore((st) => st.liveMode);
-  const laidOutRef = useRef({ size, fit, live });
+  const laidOutRef = useRef({ size: view, fit, live });
   useLayoutEffect(() => {
     const prev = laidOutRef.current;
-    if (prev.live !== live && prev.size === size) return; // новый размер придёт от ResizeObserver
-    if (prev.live !== live) setCam((c) => c && refitCamera(c, prev, { size, fit }));
-    laidOutRef.current = { size, fit, live };
-  }, [size, fit, live]);
+    if (prev.live !== live && prev.size === view) return; // новый размер придёт от ResizeObserver
+    if (prev.live !== live) setCam((c) => c && refitCamera(c, prev, { size: view, fit }));
+    laidOutRef.current = { size: view, fit, live };
+  }, [view, fit, live]);
 
-  // Переход к POI из поиска или по клику на метку: локация на большую часть экрана. Ресайз окна не повторяет переход.
+  // Переход к POI из поиска или по клику на метку: локация видна целиком. Ресайз окна не повторяет переход.
   const focusRequest = useEditorStore((st) => st.focusRequest);
-  const viewRef = useRef({ size, fit });
-  viewRef.current = { size, fit };
+  const viewRef = useRef({ size: view, fit });
+  viewRef.current = { size: view, fit };
   useEffect(() => {
     const { size: vs, fit: vf } = viewRef.current;
     if (!focusRequest || vs.width === 0) return;
-    setCam(focusCamera(normalizedToCanvas(focusRequest.point, MAP_SIZE), vs, clampScale(poiFocusScale(vs, MAP_SIZE), vf.scale * MIN_ZOOM, vf.scale * MAX_ZOOM)));
+    setCam(focusCamera(normalizedToCanvas(focusRequest.point, MAP_SIZE), vs, vf.scale * POI_FOCUS_ZOOM));
   }, [focusRequest]);
 
   useEffect(() => {
@@ -222,9 +255,9 @@ export function MapCanvas() {
   // Центр видимой области — для кнопки «На карту» в панели игроков.
   useEffect(() => {
     if (!cam) return;
-    const c = screenToCanvas({ x: size.width / 2, y: size.height / 2 }, cam);
+    const c = screenToCanvas(viewCenter(view), cam);
     useEditorStore.getState().setViewCenter(canvasToNormalized(c, MAP_SIZE));
-  }, [cam, size]);
+  }, [cam, view]);
 
   /** Сколько единиц сетки в n пикселях экрана при текущем зуме. */
   const pxToNormalized = (n: number) => (cam ? (n / cam.scale) * (10000 / MAP_SIZE) : 0);
@@ -436,10 +469,11 @@ export function MapCanvas() {
 
   const onMouseDown = (e: Konva.KonvaEventObject<MouseEvent>) => {
     const { button, clientX, clientY } = e.evt;
-    // Фон: слои карты не слушают события, поэтому target === Stage означает «пустое место».
+    poiDownRef.current = { x: clientX, y: clientY };
+    // Фон: слои карты и POI не слушают события, поэтому target === Stage означает «пустое место».
+    // С названия POI тоже можно начать пан, а клик без сдвига (onClick) переходит к локации.
     const stageNode = e.target.getStage();
-    // метки POI для мыши — тоже фон: с них можно начать пан, а клик без сдвига переходит к локации
-    const onBackground = e.target === stageNode || e.target.getLayer()?.name() === 'poi';
+    const onBackground = e.target === stageNode;
     if (authoring && button === 0 && !spaceRef.current && onBackground) {
       // Разметка: ЛКМ по пустому месту карты создаёт объект выбранного типа.
       const pointer = stageNode?.getPointerPosition();
@@ -501,12 +535,20 @@ export function MapCanvas() {
     }
     const pointer = e.target.getStage()?.getPointerPosition();
     if (!pointer) return;
+    setOverPoi(!start && e.target === e.target.getStage() && !!poiAt(pointer, POI_HIT_PX.mouse));
     const c = screenToCanvas(pointer, current);
     setCursor(isInsideMap(c, MAP_SIZE) ? canvasToNormalized(c, MAP_SIZE) : null);
     if (zoneDraft) {
       const n = canvasToNormalized(c, MAP_SIZE);
       setZoneDraft({ ...zoneDraft, radius: Math.hypot(n.x - zoneDraft.center.x, n.y - zoneDraft.center.y) });
     }
+  };
+
+  /** Клик или касание по карте: переход к локации. Тактические элементы лежат выше и забирают нажатие себе. */
+  const openPoi = (target: Konva.Node, radius: number) => {
+    const stageNode = target.getStage();
+    const poi = target === stageNode ? poiAt(stageNode.getPointerPosition(), radius) : undefined;
+    if (poi) focusOn(poi.position);
   };
 
   const endPan = () => {
@@ -543,7 +585,7 @@ export function MapCanvas() {
     () => (cam ? cullToRect(objects, visibleGridRect(cam, size, MAP_SIZE, CULL_MARGIN_PX)) : objects),
     [objects, cam, size],
   );
-  const cursorClass = panning ? s.grabbing : authoring || tool !== 'select' ? s.crosshair : s.grab;
+  const cursorClass = panning ? s.grabbing : authoring || tool !== 'select' ? s.crosshair : overPoi ? s.pointer : s.grab;
   const mapStatus =
     map === null ? 'загрузка…' : `${SOURCE_LABEL[map.source]}${status === 'error' ? ', картинка недоступна' : ''}`;
 
@@ -571,6 +613,12 @@ export function MapCanvas() {
             onMouseMove={onMouseMove}
             onMouseUp={onMouseUp}
             onDblClick={onDblClick}
+            onClick={(e) => {
+              const d = poiDownRef.current;
+              if (e.evt.button === 0 && d && Math.hypot(e.evt.clientX - d.x, e.evt.clientY - d.y) <= CLICK_SLOP_PX) openPoi(e.target, POI_HIT_PX.mouse);
+            }}
+            // касание Konva не превращает в click; сдвиг пальца проверяем сами
+            onTap={(e) => tapRef.current && openPoi(e.target, POI_HIT_PX.touch)}
             onMouseLeave={() => {
               endPan();
               setZoneDraft(null); // увели мышь с карты — протяжку зоны отменяем
@@ -598,30 +646,17 @@ export function MapCanvas() {
               onSelect={selectObject}
               onMove={moveObject}
             />
-            {shownLabels.length > 0 && (
-              <Layer name="poi" listening={!authoring && tool === 'select'}>
-                {shownLabels.map(({ poi: p, x, y, text, textW, fontSize, spacing }) => {
+            {shownPois.length > 0 && (
+              <Layer listening={false}>
+                {shownPois.map(({ poi: p, x, y, text, fontSize, spacing, box, named }) => (
                   // масштаб 1/scale: подпись векторная и одного размера на экране при любом зуме — не мылится
-                  return (
-                    <Group
-                      key={p.id}
-                      x={x}
-                      y={y}
-                      scaleX={1 / cam.scale}
-                      scaleY={1 / cam.scale}
-                      onMouseDown={(e) => (poiDownRef.current = { x: e.evt.clientX, y: e.evt.clientY })}
-                      onClick={(e) => {
-                        const d = poiDownRef.current;
-                        if (e.evt.button === 0 && d && Math.hypot(e.evt.clientX - d.x, e.evt.clientY - d.y) <= CLICK_SLOP_PX) focusOn(p.position);
-                      }}
-                      // касание по фигуре Konva не превращает в click; при пане название едет за пальцем, поэтому сдвиг проверяем сами
-                      onTap={() => tapRef.current && focusOn(p.position)}
-                    >
-                      <Circle radius={p.major ? 4 : 3} fill={p.major ? '#FFFFFF' : '#C9D1D9'} stroke="#0D1117" strokeWidth={1.5} />
+                  <Group key={p.id} x={x} y={y} scaleX={1 / cam.scale} scaleY={1 / cam.scale}>
+                    <Circle radius={p.major ? 4 : 3} fill={p.major ? '#FFFFFF' : '#C9D1D9'} stroke="#0D1117" strokeWidth={1.5} />
+                    {named && (
                       <Text
                         text={text}
-                        x={-textW / 2}
-                        y={LABEL_TEXT_Y}
+                        x={box.x + LABEL_PAD}
+                        y={box.y + LABEL_PAD}
                         fontSize={fontSize}
                         fontStyle={p.major ? 'bold' : 'normal'}
                         letterSpacing={spacing}
@@ -630,9 +665,9 @@ export function MapCanvas() {
                         strokeWidth={3}
                         fillAfterStrokeEnabled
                       />
-                    </Group>
-                  );
-                })}
+                    )}
+                  </Group>
+                ))}
               </Layer>
             )}
             <BusPathLayer

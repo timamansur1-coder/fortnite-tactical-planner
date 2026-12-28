@@ -1,13 +1,13 @@
-/* Вертикальная панель инструментов поверх карты — только телефон */
+/* Панель инструментов под островом — только телефон */
 .rail {
   position: absolute;
-  top: 10px;
-  left: 10px;
+  bottom: 8px;
+  left: 8px;
+  right: 60px; /* справа — Fit */
   z-index: 5;
   display: none;
-  flex-direction: column;
-  gap: 4px;
-  padding: 4px;
+  justify-content: space-between;
+  padding: 3px;
   background: rgb(22 27 34 / 0.92);
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -16,8 +16,8 @@
 .btn {
   display: grid;
   place-items: center;
-  width: 42px;
-  height: 42px;
+  flex: 0 1 44px;
+  height: 44px;
   padding: 0;
   background: transparent;
   border: 1px solid transparent;
@@ -71,6 +71,6 @@
 @media (max-width: 900px) {
   .rail { display: flex; }
   .mobileOnly { display: flex; }
-  .draft { bottom: 8px; }
+  .draft { bottom: 66px; }
   .pillLabel { display: none; }
 }

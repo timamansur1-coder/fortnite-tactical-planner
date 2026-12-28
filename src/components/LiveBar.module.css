@@ -42,7 +42,7 @@
 .stormInfo p { margin: 0; }
 
 @media (max-width: 900px) {
-  .bar { flex-direction: column; gap: 8px; padding: 8px; min-height: 0; }
+  .bar { flex-direction: column; gap: 8px; padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); min-height: 0; }
   .plan { flex: none; }
   .planTitle { font-size: 15px; }
   .planText { font-size: 13px; max-height: 3.2em; }

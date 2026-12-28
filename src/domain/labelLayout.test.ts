@@ -1,50 +1,83 @@
 import { describe, expect, it } from 'vitest';
-import { freeRects, labelScales, overlaps, type MapLabel } from './labelLayout';
+import { freeRects, labelBox, overlaps, pickLabel, placeLabels, type LabelPlace, type MapLabel, type Rect } from './labelLayout';
 
-const label = (x: number, y: number, from = 0, w = 100, h = 20, major = true): MapLabel => ({ x, y, w, h, from, major });
-/** Прямоугольник названия на экране при масштабе s (точка — середина верхнего края). */
-const at = (l: MapLabel, s: number) => ({ x: l.x * s - l.w / 2, y: l.y * s, w: l.w, h: l.h });
+const MAP = 2048;
+const label = (x: number, y: number, over: Partial<MapLabel> = {}): MapLabel => ({ x, y, w: 100, h: 20, dot: 6, from: 0, major: true, ...over });
+const at = (l: MapLabel, r: Rect, s: number): Rect => ({ x: l.x * s + r.x, y: l.y * s + r.y, w: r.w, h: r.h });
 
-describe('labelScales', () => {
-  it('далёкие названия видны сразу', () => {
-    expect(labelScales([label(0, 0, 1), label(500, 0, 1)])).toEqual([1, 1]);
+/** Всё, что видно на экране при масштабе s: названия и точки (точки крупных — всегда). */
+function visible(labels: MapLabel[], places: LabelPlace[], s: number) {
+  const texts: { i: number; r: Rect }[] = [];
+  const dots: { i: number; r: Rect }[] = [];
+  labels.forEach((l, i) => {
+    const shown = s >= places[i]!.from;
+    if (shown) texts.push({ i, r: at(l, labelBox(l, places[i]!.side), s) });
+    if (shown || l.major) dots.push({ i, r: at(l, { x: -l.dot, y: -l.dot, w: 2 * l.dot, h: 2 * l.dot }, s) });
+  });
+  return { texts, dots };
+}
+
+describe('placeLabels', () => {
+  it('свободное название встаёт под точкой и видно сразу', () => {
+    expect(placeLabels([label(500, 500, { from: 1 }), label(1500, 500, { from: 1 })], MAP, 1)).toEqual([
+      { side: 'bottom', from: 1 },
+      { side: 'bottom', from: 1 },
+    ]);
   });
 
-  it('тесно: первое (важнее) остаётся, второе появляется, когда расходятся', () => {
-    expect(labelScales([label(0, 0, 1), label(50, 5, 1)])).toEqual([1, 2]); // 100 / 50 по ширине раньше, чем 20 / 5 по высоте
+  it('тесно снизу — название уходит на другую сторону, а не прячется', () => {
+    const [a, b] = placeLabels([label(500, 500), label(500, 515)], MAP, 1);
+    expect(a!.from).toBeLessThanOrEqual(1);
+    expect(b!.from).toBeLessThanOrEqual(1);
+    expect(a!.side).not.toBe(b!.side);
   });
 
-  it('мелкое не вытесняет крупное и появляется не раньше своего порога', () => {
-    expect(labelScales([label(0, 0, 1), label(1000, 0, 1.4)])).toEqual([1, 1.4]);
-  });
-
-  it('на общем плане помещается как можно больше: средний из трёх уступает крайним', () => {
-    // 1-й задевает 2-й, 2-й задевает 3-й, 1-й и 3-й свободны
-    const row = [label(0, 0), label(90, 0), label(180, 0)];
-    const scales = labelScales(row, 1);
-    expect(scales.map((s) => s <= 1)).toEqual([true, false, true]);
+  it('не выходит за край карты: у левого края название справа от точки', () => {
+    expect(placeLabels([label(10, 500)], MAP, 1)[0]).toMatchObject({ side: 'right' });
   });
 
   it('крупное важнее мелкого, даже если мелкое раньше в списке', () => {
-    const [minor, major] = labelScales([label(0, 0, 1, 100, 20, false), label(50, 0, 1)], 1);
-    expect(major).toBe(1);
-    expect(minor).toBe(2);
+    const [minor, major] = placeLabels([label(500, 500, { major: false }), label(504, 500)], MAP, 1);
+    expect(major!.from).toBeLessThanOrEqual(1);
+    expect(minor!.from).toBeGreaterThan(1); // точка мелкого под точкой крупной
   });
 
-  it('высота берётся у верхнего названия', () => {
-    expect(labelScales([label(0, 0, 1, 100, 30), label(0, 10, 1, 100, 20)])[1]).toBe(3);
-    expect(labelScales([label(0, 10, 1, 100, 30), label(0, 0, 1, 100, 20)])[1]).toBe(2);
+  it('мелкое появляется не раньше своего порога', () => {
+    expect(placeLabels([label(1000, 500, { from: 1.4, major: false })], MAP, 1)[0]!.from).toBe(1.4);
   });
 
-  it('при любом масштабе видимые не пересекаются', () => {
+  it('при любом масштабе видимые названия не задевают ни друг друга, ни чужие точки', () => {
     let seed = 7;
     const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    const labels = Array.from({ length: 60 }, (_, i) => label(rnd() * 2048, rnd() * 2048, i < 20 ? 0.1 : 0.4, 60 + rnd() * 100, i < 20 ? 24 : 20, i < 20));
-    const from = labelScales(labels, 0.3);
-    for (let s = 0.1; s < 8; s *= 1.07) {
-      const shown = labels.filter((_, i) => s >= from[i]!).map((l) => at(l, s));
-      shown.forEach((a, i) => shown.slice(i + 1).forEach((b) => expect(overlaps(a, b)).toBe(false)));
+    const labels = Array.from({ length: 60 }, (_, i) =>
+      label(rnd() * MAP, rnd() * MAP, { w: 60 + rnd() * 100, h: i < 20 ? 24 : 20, dot: 5 + rnd() * 3, from: i < 20 ? 0.1 : 0.4, major: i < 20 }),
+    );
+    const places = placeLabels(labels, MAP, 0.3);
+    for (let s = 0.1; s < 12; s *= 1.03) {
+      const { texts, dots } = visible(labels, places, s * 1.0001);
+      texts.forEach((a, k) => {
+        texts.slice(k + 1).forEach((b) => expect(overlaps(a.r, b.r)).toBe(false));
+        dots.forEach((d) => d.i !== a.i && expect(overlaps(a.r, d.r)).toBe(false));
+      });
     }
+  });
+});
+
+describe('pickLabel', () => {
+  const targets = [
+    { x: 100, y: 100, box: { x: 50, y: 106, w: 100, h: 20 } },
+    { x: 130, y: 100, box: null },
+  ];
+  it('зоны пересекаются — ближайшая точка', () => {
+    expect(pickLabel({ x: 112, y: 95 }, targets, 22)).toBe(0);
+    expect(pickLabel({ x: 118, y: 95 }, targets, 22)).toBe(1);
+  });
+  it('палец на видимом названии — его локация, даже если чужая точка рядом', () => {
+    expect(pickLabel({ x: 130, y: 110 }, targets, 22)).toBe(0);
+  });
+  it('дальше радиуса — мимо', () => {
+    expect(pickLabel({ x: 130, y: 77 }, targets, 22)).toBe(-1);
+    expect(pickLabel({ x: 130, y: 78 }, targets, 22)).toBe(1);
   });
 });
 

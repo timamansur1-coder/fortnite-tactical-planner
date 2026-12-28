@@ -1,11 +1,12 @@
 import type { GameMode, Player, StageId, StageSnapshot, Strategy } from '../types';
 import { PLAYER_COLORS, PLAYER_ROLES, STAGES, playerCountForMode } from './constants';
+import { newId } from '../utils/newId';
 
 export const emptySnapshot = (): StageSnapshot => ({ placements: [], routes: [], zones: [], annotations: [], stormCircles: [], busPath: null, notes: '' });
 
 function defaultPlayer(index: number): Player {
   return {
-    id: crypto.randomUUID(),
+    id: newId(),
     name: `Player ${index + 1}`,
     color: PLAYER_COLORS[index % PLAYER_COLORS.length] ?? '#3B82F6',
     role: PLAYER_ROLES[index % PLAYER_ROLES.length] ?? 'Flex',
@@ -26,7 +27,7 @@ export function createEmptyStrategy(mode: GameMode = 'squad', now: number = Date
     StageSnapshot
   >;
   return {
-    id: crypto.randomUUID(),
+    id: newId(),
     schemaVersion: 1,
     name: 'Новая стратегия',
     status: 'draft',

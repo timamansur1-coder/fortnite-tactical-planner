@@ -21,7 +21,6 @@
   cursor: pointer;
   touch-action: manipulation;
 }
-.item:disabled { opacity: 0.4; }
 .on { color: var(--accent); }
 .iconWrap { position: relative; display: inline-flex; }
 .dot { position: absolute; top: -2px; right: -4px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }

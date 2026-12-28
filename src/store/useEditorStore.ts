@@ -26,6 +26,7 @@ import { DEFAULT_ZONE_RADIUS, STORM_COLORS, STORM_LABELS } from '../domain/const
 import { nextLootMode, parseLootModes } from '../domain/lootVisibility';
 import { stormRadiusFor } from './useStormPhasesStore';
 import { emptyHistory, record, redo as redoHistory, undo as undoHistory, type History } from '../domain/history';
+import { newId } from '../utils/newId';
 
 export interface RouteSettings {
   /** null — командный маршрут. */
@@ -304,7 +305,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     })),
   copyWholePhaseFromPrevious: () =>
     set((st) => ({
-      ...commit(st, timeline.copyWholePhaseFromPrevious(st.strategy, st.activeStage, () => crypto.randomUUID())),
+      ...commit(st, timeline.copyWholePhaseFromPrevious(st.strategy, st.activeStage, newId)),
       selection: null,
       routeDraft: null,
     })),
@@ -316,7 +317,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       set({ routeDraft: null });
       return null;
     }
-    const route: Route = { id: crypto.randomUUID(), points, smooth: false, ...st.routeSettings };
+    const route: Route = { id: newId(), points, smooth: false, ...st.routeSettings };
     set({ ...commit(st, edit.addRoute(st.strategy, st.activeStage, route)), routeDraft: null });
     return route.id;
   },
@@ -330,7 +331,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     const st = get();
     const { phase, label, color } = st.stormSettings;
     const radius = stormRadiusFor(phase) ?? DEFAULT_ZONE_RADIUS;
-    const circle: StormCircle = { id: crypto.randomUUID(), center, radius, phase, label, color };
+    const circle: StormCircle = { id: newId(), center, radius, phase, label, color };
     set(commit(st, edit.addStorm(st.strategy, st.activeStage, circle)));
     return circle.id;
   },
@@ -339,7 +340,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
   addZone: (center, radius) => {
     const st = get();
     const zone: ControlZone = {
-      id: crypto.randomUUID(),
+      id: newId(),
       center,
       radius,
       label: '',
@@ -352,7 +353,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
   updateZone: (id, patch) => set((st) => commit(st, edit.updateZone(st.strategy, st.activeStage, id, patch), `zone:${id}:${Object.keys(patch).join()}`)),
   addAnnotation: (position) => {
     const st = get();
-    const note: MapAnnotation = { id: crypto.randomUUID(), position, text: '', category: st.annotationCategory };
+    const note: MapAnnotation = { id: newId(), position, text: '', category: st.annotationCategory };
     set(commit(st, edit.addAnnotation(st.strategy, st.activeStage, note)));
     return note.id;
   },

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fitCamera } from '../utils/coordinates';
-import { poiFocusScale } from './liveFocus';
+import { POI_FOCUS_ZOOM } from './liveFocus';
 import { DEFAULT_LOOT_MODES, LOOT_AUTO_ZOOM, LOOT_ICON_ZOOM, isLootVisible, nextLootMode, parseLootModes } from './lootVisibility';
 
 describe('isLootVisible', () => {
@@ -23,13 +22,9 @@ describe('isLootVisible', () => {
     expect(isLootVisible('hidden', 1600, true)).toBe(false);
   });
 
-  it('переход к POI приближает не меньше порога «авто»', () => {
-    // область карты на телефоне 390×844 и на десктопе 1440×900
-    for (const size of [{ width: 390, height: 576 }, { width: 390, height: 585 }, { width: 940, height: 726 }, { width: 1440, height: 715 }]) {
-      const zoom = (poiFocusScale(size, 2048) / fitCamera(size, 2048, 24).scale) * 100;
-      expect(isLootVisible('auto', zoom, false)).toBe(true);
-      expect(zoom).toBeGreaterThanOrEqual(LOOT_ICON_ZOOM);
-    }
+  it('после перехода к POI лут виден, и сразу значками', () => {
+    expect(isLootVisible('auto', POI_FOCUS_ZOOM * 100, false)).toBe(true);
+    expect(POI_FOCUS_ZOOM * 100).toBeGreaterThanOrEqual(LOOT_ICON_ZOOM);
   });
 });
 

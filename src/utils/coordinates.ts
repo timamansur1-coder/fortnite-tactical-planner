@@ -18,6 +18,22 @@ export interface Size {
   height: number;
 }
 
+/** Полосы сверху и снизу, занятые кнопками поверх карты (px): общий план и центр обзора — между ними. */
+export interface Insets {
+  top: number;
+  bottom: number;
+}
+
+/** Область карты на экране. */
+export interface Viewport extends Size {
+  insets?: Insets;
+}
+
+/** Центр свободной от кнопок части области. */
+export function viewCenter({ width, height, insets }: Viewport): Point {
+  return { x: width / 2, y: (height + (insets?.top ?? 0) - (insets?.bottom ?? 0)) / 2 };
+}
+
 /**
  * Аффинная калибровка мировых координат UE → нормализованная сетка:
  * nx = ax*wx + bx*wy + cx, ny = ay*wx + by*wy + cy.
@@ -82,19 +98,16 @@ export function zoomAtPoint(cam: Camera, pointer: Point, newScale: number): Came
 }
 
 /** Камера, вписывающая карту в окно по центру с отступом padding (px). */
-export function fitCamera(viewport: Size, mapSize: number, padding = 0): Camera {
-  const avail = Math.max(1, Math.min(viewport.width, viewport.height) - padding * 2);
-  const scale = avail / mapSize;
-  return {
-    scale,
-    x: (viewport.width - mapSize * scale) / 2,
-    y: (viewport.height - mapSize * scale) / 2,
-  };
+export function fitCamera(viewport: Viewport, mapSize: number, padding = 0): Camera {
+  const { width, height, insets } = viewport;
+  const avail = Math.max(1, Math.min(width, height - (insets?.top ?? 0) - (insets?.bottom ?? 0)) - padding * 2);
+  return focusCamera({ x: mapSize / 2, y: mapSize / 2 }, viewport, avail / mapSize);
 }
 
-/** Камера с масштабом scale, у которой точка холста p стоит в центре окна (быстрый переход к POI). */
-export function focusCamera(p: Point, viewport: Size, scale: number): Camera {
-  return { scale, x: viewport.width / 2 - p.x * scale, y: viewport.height / 2 - p.y * scale };
+/** Камера с масштабом scale, у которой точка холста p стоит в центре свободной части окна (быстрый переход к POI). */
+export function focusCamera(p: Point, viewport: Viewport, scale: number): Camera {
+  const c = viewCenter(viewport);
+  return { scale, x: c.x - p.x * scale, y: c.y - p.y * scale };
 }
 
 /** Мировые координаты UE → сетка без округления и зажима: чтобы увидеть, что точка вне карты. */
@@ -131,7 +144,7 @@ export function cullToRect<T extends { position: NormalizedPoint }>(items: T[], 
 }
 
 export interface View {
-  size: Size;
+  size: Viewport;
   /** Камера «вписать в экран» для этого размера. */
   fit: Camera;
 }
@@ -140,6 +153,6 @@ export interface View {
 export function refitCamera(cam: Camera, from: View, to: View): Camera {
   const zoom = cam.scale / from.fit.scale;
   if (zoom < 1.001) return to.fit; // допуск на погрешность дробей
-  const center = screenToCanvas({ x: from.size.width / 2, y: from.size.height / 2 }, cam);
+  const center = screenToCanvas(viewCenter(from.size), cam);
   return focusCamera(center, to.size, zoom * to.fit.scale);
 }

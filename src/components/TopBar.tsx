@@ -9,6 +9,7 @@ import { parseStrategyFile, pngFileName, serializeStrategy, strategyFileName } f
 import { exportMapPng } from './mapExport';
 import { StrategyManager } from './StrategyManager';
 import { isTextEntry } from './keys';
+import { newId } from '../utils/newId';
 
 type Message = { kind: 'ok' | 'error'; text: string } | null;
 
@@ -93,7 +94,7 @@ export function TopBar() {
   };
 
   const importJson = async (file: File) => {
-    const r = parseStrategyFile(await file.text(), () => crypto.randomUUID());
+    const r = parseStrategyFile(await file.text(), newId);
     if (!r.ok) {
       setMessage({ kind: 'error', text: `Импорт отменён: ${r.error}` });
       return;
