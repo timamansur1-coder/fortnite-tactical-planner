@@ -1,4 +1,4 @@
-.area { grid-area: center; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.area { grid-area: center; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; border-radius: var(--radius-m); }
 .canvas {
   position: relative;
   flex: 1;
@@ -11,41 +11,30 @@
 .crosshair { cursor: crosshair; }
 .grabbing { cursor: grabbing; }
 .pointer { cursor: pointer; }
-.fit {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  cursor: pointer;
-}
-/* Live: «вся карта» и выход */
-.corner { position: absolute; top: var(--space-4); right: var(--space-4); z-index: 5; }
-.fit:hover { background: var(--panel-hover); }
+/* «вся карта», в Live там же выход */
+.corner { position: absolute; top: var(--space-3); right: var(--space-3); z-index: 5; }
+.cornerLive { top: var(--space-4); right: var(--space-4); }
 .status {
   display: flex;
-  gap: 16px;
-  padding: 4px 12px;
-  font-size: 12px;
-  color: var(--text-muted);
-  background: var(--panel);
-  border-top: 1px solid var(--border);
+  gap: var(--space-4);
+  padding: var(--space-1) var(--space-3);
+  font-size: var(--text-s);
+  color: var(--text-2);
+  background: var(--surface);
   white-space: pre;
   overflow: hidden;
 }
+/* тесно — сокращаются сведения о карте, а зум и координаты видны всегда */
+.status > * { flex: none; }
+.status > .shrink { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .authoring { color: var(--accent); }
 .coords { margin-left: auto; }
 
 @media (max-width: 900px) {
-  .fit { top: auto; bottom: 12px; right: 8px; min-width: 44px; min-height: 44px; justify-content: center; padding: 0; }
-  .fitLabel { display: none; }
-  .status { gap: 10px; padding: 3px 10px; font-size: 11px; overflow: hidden; }
+  .area { border-radius: 0; }
+  .status { gap: var(--space-3); }
   .extra { display: none; }
-  .corner { top: calc(var(--space-2) + env(safe-area-inset-top)); right: var(--space-2); }
+  .corner { top: auto; bottom: var(--space-2); right: var(--space-2); }
+  .cornerLive { top: calc(var(--space-2) + env(safe-area-inset-top)); bottom: auto; }
   .key { display: none; }
 }

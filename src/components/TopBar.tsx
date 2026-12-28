@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { CircleAlert, Crosshair, Radio, Download, FolderOpen, Image, LoaderCircle, Check, MoreHorizontal, Redo2, Undo2, Upload } from 'lucide-react';
+import { CircleAlert, Crosshair, Radio, Download, FolderOpen, Image, LoaderCircle, Check, MoreHorizontal, Redo2, Undo2, Upload, X } from 'lucide-react';
 import p from './Panel.module.css';
 import s from './TopBar.module.css';
-import l from '../styles/live.module.css';
+import l from '../styles/ui.module.css';
 import { useEditorStore } from '../store/useEditorStore';
 import { useStrategyLibraryStore, type SaveStatus } from '../store/useStrategyLibraryStore';
 import { GAME_MODES, TEXT_LIMITS } from '../domain/constants';
@@ -125,9 +125,10 @@ export function TopBar() {
     <>
       {message && (
         <div className={`${s.toast} ${message.kind === 'error' ? s.toastError : ''}`} role={message.kind === 'error' ? 'alert' : 'status'}>
+          {message.kind === 'error' ? <CircleAlert size={18} aria-hidden /> : <Check size={18} aria-hidden />}
           <span>{message.text}</span>
           <button className={s.toastClose} onClick={() => setMessage(null)} aria-label="Закрыть сообщение">
-            ×
+            <X size={16} aria-hidden />
           </button>
         </div>
       )}
@@ -178,7 +179,7 @@ export function TopBar() {
       />
       <div className={s.row2}>
       <button
-        className={`${s.status} ${status === 'saved' ? s.statusSaved : ''}`}
+        className={`${p.button} ${s.status} ${status === 'saved' ? s.statusSaved : ''}`}
         onClick={() => setStatus(status === 'saved' ? 'draft' : 'saved')}
         aria-label={`Статус: ${status === 'saved' ? 'Saved' : 'Draft'}. Переключить`}
         title="Draft — в работе, Saved — готова. Нажмите, чтобы переключить"
@@ -190,13 +191,13 @@ export function TopBar() {
           <option key={m.id} value={m.id}>{m.label}</option>
         ))}
       </select>
-      <div className={s.modes} role="radiogroup" aria-label="Режим">
+      <div className={`${p.segments} ${s.modes}`} role="radiogroup" aria-label="Режим">
         {GAME_MODES.map((m) => (
           <button
             key={m.id}
             role="radio"
             aria-checked={mode === m.id}
-            className={`${p.button} ${mode === m.id ? p.active : ''}`}
+            className={`${p.button} ${mode === m.id ? p.rest : ''}`}
             onClick={() => setMode(m.id)}
           >
             {m.label}

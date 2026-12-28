@@ -1,21 +1,21 @@
 .layout {
   display: grid;
-  grid-template-columns: 220px 1fr 280px;
-  grid-template-rows: 48px minmax(0, 1fr) 100px;
+  grid-template-columns: 248px minmax(0, 1fr) 304px;
+  grid-template-rows: auto minmax(0, 1fr) auto;
   grid-template-areas:
     'top top top'
     'left center right'
     'bottom bottom bottom';
+  gap: var(--space-2);
   height: 100vh;
   height: 100dvh;
+  padding: var(--space-2);
+  background: var(--bg);
 }
 
 /* Live Match Mode: карта на весь экран, группы кнопок лежат поверх неё в той же ячейке */
-.layout.live {
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-  background: var(--live-bg);
-}
-.live > main { grid-area: 1 / 1; }
+.layout.live { grid-template: minmax(0, 1fr) / minmax(0, 1fr); gap: 0; padding: 0; }
+.live > main { grid-area: 1 / 1; border-radius: 0; }
 
 /* На десктопе обёртка панели «прозрачна» для сетки */
 .slot { display: contents; }
@@ -24,7 +24,7 @@
 
 /* Узкий десктоп / планшет: панели уже */
 @media (max-width: 1200px) and (min-width: 901px) {
-  .layout:not(.live) { grid-template-columns: 200px 1fr 250px; }
+  .layout:not(.live) { grid-template-columns: 208px minmax(0, 1fr) 264px; }
 }
 
 /* Телефон: карта на весь экран, панели — шторки снизу */
@@ -37,6 +37,8 @@
       'center'
       'bottom'
       'nav';
+    gap: 0;
+    padding: 0;
   }
 
   .slot {
@@ -48,65 +50,49 @@
     display: flex;
     flex-direction: column;
     max-height: 72dvh;
-    background: var(--panel);
-    border-top: 1px solid var(--border);
-    border-radius: 14px 14px 0 0;
-    box-shadow: 0 -12px 32px rgb(0 0 0 / 0.5);
+    background: var(--surface);
+    border-radius: var(--radius-l) var(--radius-l) 0 0;
+    box-shadow: var(--shadow-float);
     transform: translateY(calc(100% + 60px));
     visibility: hidden;
-    transition: transform 0.22s ease, visibility 0s linear 0.22s;
+    transition: transform var(--speed-panel) var(--ease-out), visibility 0s linear var(--speed-panel);
   }
   .open {
     transform: none;
     visibility: visible;
-    transition: transform 0.22s ease;
+    transition: transform var(--speed-panel) var(--ease-out);
   }
-  .slot > aside {
-    flex: 1;
-    min-height: 0;
-    border: 0;
-    overscroll-behavior: contain;
-  }
+  .slot > aside { flex: 1; min-height: 0; overscroll-behavior: contain; }
   /* заголовки LAYERS / PROPERTIES дублируют шапку шторки */
   .slot > aside > h2:first-child { display: none; }
 
-  .sheetHeader {
-    position: relative;
-    display: flex;
-    align-items: center;
-    padding: 14px 12px 8px 16px;
-    border-bottom: 1px solid var(--border);
-  }
+  .sheetHeader { position: relative; display: flex; align-items: center; padding: var(--space-3) var(--space-2) 0 var(--space-4); }
   .handle {
     position: absolute;
-    top: 5px;
+    top: 6px;
     left: 50%;
     width: 36px;
     height: 4px;
     margin-left: -18px;
     border-radius: 2px;
-    background: var(--border);
+    background: var(--pressed);
   }
-  .sheetTitle { flex: 1; font-weight: 600; font-size: 15px; }
+  .sheetTitle { flex: 1; font-weight: 600; font-size: var(--text-l); }
   .sheetClose {
     display: grid;
     place-items: center;
-    width: 36px;
-    height: 36px;
+    width: var(--tap);
+    height: var(--tap);
     padding: 0;
     background: transparent;
     border: 0;
-    color: var(--text-muted);
+    border-radius: var(--radius-s);
+    color: var(--text-2);
     cursor: pointer;
   }
+  .sheetClose:active { background: var(--raised); }
 
-  .backdrop {
-    display: block;
-    position: fixed;
-    inset: 0;
-    z-index: 39;
-    background: rgb(1 4 9 / 0.45);
-  }
+  .backdrop { display: block; position: fixed; inset: 0; z-index: 39; background: var(--scrim); }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,12 +1,12 @@
-/* Общий вид плавающих групп и кнопок в Live. */
+/* Общий вид плавающих групп и кнопок поверх карты. */
 .group {
   display: flex;
   gap: var(--space-1);
   padding: var(--space-1);
-  background: var(--live-surface);
+  background: var(--surface);
   border-radius: var(--radius-m);
   box-shadow: var(--shadow-float);
-  color: var(--live-text);
+  color: var(--text);
   font-size: var(--text-m);
   animation: appear var(--speed-panel) var(--ease-out);
 }
@@ -23,7 +23,7 @@
   background: transparent;
   border: 0;
   border-radius: var(--radius-s);
-  color: var(--live-text);
+  color: var(--text);
   font-size: var(--text-m);
   font-weight: 500;
   white-space: nowrap;
@@ -31,19 +31,19 @@
   touch-action: manipulation;
   transition: background-color var(--speed-press), color var(--speed-press), transform var(--speed-press) var(--ease-out);
 }
-.btn:active:not(:disabled) { background: var(--live-pressed); transform: scale(0.96); }
-.btn:focus-visible { outline: 2px solid var(--live-accent); outline-offset: 2px; }
+.btn:active:not(:disabled) { background: var(--pressed); transform: scale(0.96); }
+.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .btn:disabled { opacity: 0.38; cursor: not-allowed; }
-.btn kbd { font: var(--text-s) var(--font-mono); color: var(--live-text-2); }
+.btn kbd { font: var(--text-s) var(--font-mono); color: var(--text-2); }
 .on,
-.on:active:not(:disabled) { background: var(--live-accent); color: var(--live-on-accent); font-weight: 600; }
+.on:active:not(:disabled) { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 .on kbd { color: inherit; }
 /* выбранное, но спокойное состояние: обычный «Выбор» не спорит с активным этапом */
-.rest { background: var(--live-raised); }
+.rest { background: var(--raised); }
 /* на телефоне hover «залипает» после касания */
 @media (hover: hover) {
-  .btn:hover:not(:disabled, :active, .on) { background: var(--live-raised); }
-  .on:hover { background: color-mix(in srgb, var(--live-accent) 88%, white); }
+  .btn:hover:not(:disabled, :active, .on) { background: var(--raised); }
+  .on:hover { background: color-mix(in srgb, var(--accent) 88%, white); }
 }
 
 @media (prefers-reduced-motion: reduce) {

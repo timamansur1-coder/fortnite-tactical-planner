@@ -209,7 +209,7 @@ export function StormColorPicker({ value, onChange }: { value: string; onChange:
   return (
     <div className={s.actions} role="radiogroup" aria-label="Цвет обводки шторма">
       {STORM_COLORS.map((c) => (
-        <button key={c} role="radio" aria-checked={value === c} className={`${p.button} ${value === c ? p.active : ''}`} onClick={() => onChange(c)}>
+        <button key={c} role="radio" aria-checked={value === c} className={`${p.button} ${value === c ? p.rest : ''}`} onClick={() => onChange(c)}>
           <span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: '50%', background: c }} aria-hidden /> {c === STORM_COLORS[0] ? 'Неон' : 'Белый'}
         </button>
       ))}

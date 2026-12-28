@@ -8,7 +8,6 @@ import { busArrows, busCorridor, busDirection } from '../domain/busPath';
 
 const BUS_COLOR = '#FACC15';
 const OUTLINE = '#0D1117';
-const ACCENT = '#3B82F6';
 
 interface Props {
   path: BusPath | null;
@@ -49,7 +48,7 @@ export function BusPathLayer({ path, draft, cursor, px, busTool, interactive, se
         y={c.y}
         radius={8 * px}
         fill="#FFFFFF"
-        stroke={ACCENT}
+        stroke={accent}
         strokeWidth={3 * px}
         hitStrokeWidth={10 * px}
         draggable

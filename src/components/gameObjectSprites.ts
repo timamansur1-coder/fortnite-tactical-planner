@@ -1,6 +1,5 @@
 import type { MapObject, MapObjectType } from '../types';
 import { LOOT_ICON_ZOOM } from '../domain/lootVisibility';
-import { drawLiveSprite } from './liveSprites';
 
 /** Вид иконки: тип объекта + редкий сундук (определяется по подписи из CLASS_RULES). */
 export type SpriteKind = MapObjectType | 'chest_rare';
@@ -46,117 +45,89 @@ export function objectLod(zoomPct: number): { sprite: boolean; size: number } {
 /** Радиус зоны попадания маркера в разметке, px экрана: сам маркер + запас, не меньше 8. */
 export const hitRadiusPx = (size: number): number => Math.max(8, size / 2 + 3);
 
-const DARK = '#0D1117';
 type Ctx = CanvasRenderingContext2D;
+const INK = '#0D1117';
 
-function path(c: Ctx, pts: [number, number][]): void {
-  c.beginPath();
-  pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
-  c.closePath();
-}
-
-/** Залить + тёмная обводка (читается на снегу, траве и песке). */
-function shape(c: Ctx, fill: string, w = 3.5): void {
-  c.fillStyle = fill;
-  c.strokeStyle = DARK;
-  c.lineWidth = w;
+/** Силуэт: заливка цветом вида и тонкая тёмная обводка (4 из 64 ≈ 1,2 px на экране) — читается на снегу, траве и воде. */
+function body(c: Ctx, path: Path2D, fill: string): void {
   c.lineJoin = 'round';
-  c.fill();
-  c.stroke();
+  c.lineWidth = 8; // половина уходит под заливку
+  c.strokeStyle = INK;
+  c.stroke(path);
+  c.fillStyle = fill;
+  c.fill(path);
 }
 
-function rrect(c: Ctx, x: number, y: number, w: number, h: number, r: number): void {
-  c.beginPath();
-  c.roundRect(x, y, w, h, r);
+function line(c: Ctx, d: string, width = 5): void {
+  c.strokeStyle = INK;
+  c.lineWidth = width;
+  c.lineCap = 'round';
+  c.stroke(new Path2D(d));
 }
 
-function badge(c: Ctx, glow: string, round: boolean): void {
-  c.fillStyle = 'rgba(13,17,23,0.82)';
-  c.strokeStyle = glow;
-  c.lineWidth = 3;
-  if (round) {
-    c.beginPath();
-    c.arc(32, 32, 29, 0, Math.PI * 2);
-  } else rrect(c, 3, 3, 58, 58, 13);
-  c.fill();
-  c.stroke();
-}
+const CHEST = 'M8 32 C8 18 18 14 32 14 C46 14 56 18 56 32 V52 H8 Z';
+const CHEST_RARE = 'M8 40 C8 30 18 27 32 27 C46 27 56 30 56 40 V57 H8 Z';
 
-function chest(c: Ctx, p: { body: string; lid: string; band: string; glow: string }): void {
-  const g = c.createRadialGradient(32, 34, 4, 32, 34, 30);
-  g.addColorStop(0, p.glow + 'aa');
-  g.addColorStop(1, p.glow + '00');
-  badge(c, p.glow, false);
-  c.fillStyle = g;
-  c.fillRect(3, 3, 58, 58);
-  rrect(c, 12, 29, 40, 24, 3); shape(c, p.body); // корпус
-  c.beginPath(); c.moveTo(12, 31); c.lineTo(12, 26); c.quadraticCurveTo(32, 4, 52, 26); c.lineTo(52, 31); c.closePath(); shape(c, p.lid); // выпуклая крышка
-  for (const x of [16, 42]) { rrect(c, x, 17, 6, 36, 1); shape(c, p.band, 2.5); } // металлическая окантовка
-  rrect(c, 12, 28, 40, 4, 1); shape(c, p.band, 2.5); // пояс по шву крышки
-  rrect(c, 26, 28, 12, 12, 2); shape(c, p.band, 2.5); // замок
-  c.fillStyle = DARK; c.beginPath(); c.arc(32, 33, 2.2, 0, Math.PI * 2); c.fill(); c.fillRect(31, 33, 2, 4);
-}
-
-const DRAW: Record<SpriteKind, (c: Ctx) => void> = {
-  chest: (c) => chest(c, { body: '#8A4B14', lid: '#B9701F', band: '#F5C542', glow: '#F5C542' }),
-  chest_rare: (c) => chest(c, { body: '#31507F', lid: '#4C86D6', band: '#DCEBFF', glow: '#38BDF8' }),
-  ammo_box: (c) => {
-    badge(c, '#A3B83A', false);
-    c.beginPath(); c.arc(32, 19, 7, Math.PI, 0); shape(c, 'rgba(0,0,0,0)', 3.5); // ручка
-    rrect(c, 9, 19, 46, 30, 3); shape(c, '#5B6B2A');
-    c.fillStyle = '#FACC15'; c.fillRect(11, 31, 42, 7); // жёлтая полоса
-    c.strokeStyle = DARK; c.lineWidth = 2; c.strokeRect(11, 31, 42, 7);
-    c.fillStyle = '#E5E7EB'; for (const x of [18, 28, 38]) { rrect(c, x, 40, 6, 6, 3); c.fill(); } // патроны
+const DRAW: Record<SpriteKind, (c: Ctx, color: string) => void> = {
+  chest: (c, color) => {
+    body(c, new Path2D(CHEST), color);
+    line(c, 'M10 33 H54 M32 33 V41', 6);
   },
-  floor_loot: (c) => {
-    path(c, [[32, 4], [60, 32], [32, 60], [4, 32]]); shape(c, '#0E7490', 4);
-    c.strokeStyle = '#67E8F9'; c.lineWidth = 3.5; c.beginPath(); c.arc(32, 32, 11, 0, Math.PI * 2); c.stroke(); // прицел
-    for (const [x1, y1, x2, y2] of [[32, 14, 32, 22], [32, 42, 32, 50], [14, 32, 22, 32], [42, 32, 50, 32]] as const) { c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke(); }
-    c.fillStyle = '#FFFFFF'; c.beginPath(); c.arc(32, 32, 2.5, 0, Math.PI * 2); c.fill();
+  // тот же сундук со звездой над крышкой
+  chest_rare: (c, color) => {
+    body(c, new Path2D(CHEST_RARE), color);
+    line(c, 'M10 42 H54 M32 42 V48', 6);
+    body(c, new Path2D('M32 4 L36 12 L44 14 L36 17 L32 25 L28 17 L20 14 L28 12 Z'), color);
   },
-  vending_machine: (c) => {
-    badge(c, '#3B9EF2', false);
-    rrect(c, 17, 7, 30, 50, 4); shape(c, '#1D6FB8');
-    rrect(c, 21, 12, 22, 16, 2); shape(c, '#7DD3FC', 2.5); // экран
-    rrect(c, 21, 33, 22, 12, 2); shape(c, '#0F4C81', 2.5); // окно выдачи
-    c.beginPath(); c.arc(41, 51, 4, 0, Math.PI * 2); shape(c, '#FACC15', 2.5); // жёлтый значок
+  // три патрона
+  ammo_box: (c, color) => {
+    for (const x of [6, 25, 44]) {
+      body(c, new Path2D(`M${x} 56 V24 C${x} 14 ${x + 7} 8 ${x + 7} 8 C${x + 7} 8 ${x + 14} 14 ${x + 14} 24 V56 Z`), color);
+      line(c, `M${x + 2} 44 H${x + 12}`);
+    }
   },
-  vehicle: (c) => {
-    badge(c, '#F87171', true);
-    c.beginPath(); c.moveTo(11, 38); c.lineTo(11, 31); c.lineTo(20, 29); c.lineTo(25, 20); c.lineTo(42, 20); c.lineTo(48, 29); c.lineTo(54, 31); c.lineTo(54, 38); c.closePath(); shape(c, '#FFFFFF', 3);
-    path(c, [[27, 23], [40, 23], [44, 29], [23, 29]]); shape(c, '#7DD3FC', 2.5); // окна
-    for (const x of [22, 44]) { c.beginPath(); c.arc(x, 40, 6, 0, Math.PI * 2); shape(c, '#374151', 3); }
+  vehicle: (c, color) => {
+    body(c, new Path2D('M5 46 V34 L15 31 L22 17 H42 L51 31 L59 34 V46 Z'), color);
+    line(c, 'M21 30 H45');
+    for (const x of [18, 46]) {
+      const wheel = new Path2D();
+      wheel.arc(x, 46, 7, 0, Math.PI * 2);
+      body(c, wheel, color);
+    }
   },
-  npc: (c) => {
-    badge(c, '#60A5FA', true);
-    c.beginPath(); c.arc(30, 24, 8, 0, Math.PI * 2); shape(c, '#FFFFFF', 3); // голова
-    c.beginPath(); c.moveTo(14, 52); c.quadraticCurveTo(14, 35, 30, 35); c.quadraticCurveTo(46, 35, 46, 52); c.closePath(); shape(c, '#FFFFFF', 3); // плечи
-    rrect(c, 40, 6, 20, 15, 5); shape(c, '#3B82F6', 2.5); // маркер диалога
-    c.fillStyle = '#FFFFFF'; for (const x of [45, 50, 55]) { c.beginPath(); c.arc(x, 13.5, 1.8, 0, Math.PI * 2); c.fill(); }
+  // стрелка вниз: лежит на полу
+  floor_loot: (c, color) => body(c, new Path2D('M22 8 H42 V30 H56 L32 56 L8 30 H22 Z'), color),
+  vending_machine: (c, color) => {
+    body(c, new Path2D('M15 5 H49 V59 H15 Z'), color);
+    line(c, 'M24 16 H40 V32 H24 Z M24 46 H40');
+  },
+  npc: (c, color) => {
+    body(c, new Path2D('M10 58 C10 42 20 36 32 36 C44 36 54 42 54 58 Z'), color);
+    const head = new Path2D();
+    head.arc(32, 20, 13, 0, Math.PI * 2);
+    body(c, head, color);
   },
 };
 
-const cache = new Map<string, HTMLCanvasElement>();
+const cache = new Map<SpriteKind, HTMLCanvasElement>();
 
 /** Спрайт 64×64 рисуется один раз программно (без картинок и сети: работает офлайн, canvas не «пачкается» для toDataURL). */
-export function getSprite(kind: SpriteKind, live = false): HTMLCanvasElement {
-  const key = `${kind}${live}`;
-  let s = cache.get(key);
+export function getSprite(kind: SpriteKind): HTMLCanvasElement {
+  let s = cache.get(kind);
   if (!s) {
     s = document.createElement('canvas');
     s.width = s.height = SPRITE_PX;
     const c = s.getContext('2d');
-    if (c) live ? drawLiveSprite(c, kind) : DRAW[kind](c);
-    cache.set(key, s);
+    if (c) DRAW[kind](c, KIND_COLOR[kind]);
+    cache.set(kind, s);
   }
   return s;
 }
 
-const urls = new Map<string, string>();
+const urls = new Map<SpriteKind, string>();
 /** Тот же спрайт как data-URL — иконка легенды в левой панели совпадает с картой 1-в-1. */
-export function spriteUrl(kind: SpriteKind, live = false): string {
-  const key = `${kind}${live}`;
-  let u = urls.get(key);
-  if (!u) urls.set(key, (u = getSprite(kind, live).toDataURL()));
+export function spriteUrl(kind: SpriteKind): string {
+  let u = urls.get(kind);
+  if (!u) urls.set(kind, (u = getSprite(kind).toDataURL()));
   return u;
 }

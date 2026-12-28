@@ -1,46 +1,20 @@
 :root {
-  --bg: #0d1117;
-  --panel: #161b22;
-  --panel-hover: #1f2630;
-  --border: #30363d;
-  --accent: #3b82f6;
-  --accent-dim: rgba(59, 130, 246, 0.15);
-  --text: #e6edf3;
-  --text-muted: #8b949e;
+  color-scheme: dark;
+
+  --accent: #72f5bc;
+  --on-accent: #0d1117;
+  --bg: #0b0e13;
+  --surface: #171c24;
+  --raised: #262d38;
+  --pressed: #323b48;
+  --text: #f2f5f8;
+  --text-2: #a9b4c0;
+  --danger: #ff9b9b;
+  --warn: #fbbf24;
+  --scrim: rgb(4 6 10 / 0.62);
+
   --font-ui: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono', 'Cascadia Code', Consolas, ui-monospace, monospace;
-  --radius: 6px;
-  --gap: 8px;
-}
-
-*, *::before, *::after { box-sizing: border-box; }
-
-html, body, #root { height: 100%; margin: 0; }
-
-body {
-  background: var(--bg);
-  color: var(--text);
-  font: 13px/1.4 var(--font-ui);
-  -webkit-font-smoothing: antialiased;
-}
-
-button, input, select, textarea { font: inherit; color: inherit; }
-
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-
-.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
-
-/* Токены нового дизайна (v0.5-C). Пока их использует только Live; остальные экраны — после выбора акцента. */
-:root {
-  --live-accent: #72f5bc;
-  --live-on-accent: #0d1117;
-  --live-bg: #0b0e13;
-  --live-surface: #171c24;
-  --live-raised: #262d38;
-  --live-pressed: #323b48;
-  --live-text: #f2f5f8;
-  --live-text-2: #a9b4c0;
-  --live-danger: #ff9b9b;
 
   --space-1: 4px;
   --space-2: 8px;
@@ -50,7 +24,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
   --radius-s: 8px;
   --radius-m: 12px;
   --radius-l: 16px;
-  --tap: 44px;
+  --control: 36px; /* высота кнопок и полей мышью */
+  --tap: 44px; /* и пальцем */
   --shadow-float: 0 8px 24px rgb(0 0 0 / 0.36);
 
   --text-s: 12px;
@@ -61,3 +36,20 @@ button, input, select, textarea { font: inherit; color: inherit; }
   --speed-panel: 200ms;
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body, #root { height: 100%; margin: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: var(--text-m) / 1.4 var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+}
+
+button, input, select, textarea { font: inherit; color: inherit; }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }

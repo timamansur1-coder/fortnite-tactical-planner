@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Bus, ChevronDown, ChevronUp, CloudLightning, MousePointer2, Spline } from 'lucide-react';
 import type { EditorTool } from '../types';
 import s from './LiveBar.module.css';
-import l from '../styles/live.module.css';
+import l from '../styles/ui.module.css';
 import { useEditorStore } from '../store/useEditorStore';
 import { STAGES, STORM_PHASE_MAX } from '../domain/constants';
 import { StormPhaseInfo, StormProfileSelect } from './ToolSettingsSection';

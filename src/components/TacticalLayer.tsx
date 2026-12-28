@@ -81,22 +81,34 @@ export function TacticalLayer(p: Props) {
     },
   });
 
-  // Подписи игроков встают на свободное место: не закрывают крупные названия, друг друга и чужие кружки.
+  // Подписи шторма и игроков встают на свободное место: не спорят с крупными названиями, друг с другом и с чужими кружками.
+  const onMap = (spots: Rect[]) => {
+    const inside = spots.filter((r) => r.x >= 0 && r.y >= 0 && r.x + r.w <= MAP_SIZE / px && r.y + r.h <= MAP_SIZE / px);
+    return inside.length > 0 ? inside : spots;
+  };
   const k = p.markerScale / px;
   const discs = snapshot.placements.map(({ position }) => {
     const c = toCanvas(position);
     return { x: c.x / px, y: c.y / px };
   });
   const taken = [...p.nameRects.minor, ...discs.map(({ x, y }) => ({ x: x - PLAYER_R * k, y: y - PLAYER_R * k, w: 2 * PLAYER_R * k, h: 2 * PLAYER_R * k }))];
+  const stormLabels = (p.layers.storm ? snapshot.stormCircles : []).map((z) => {
+    const c = toCanvas(z.center);
+    const at = { x: c.x / px, y: c.y / px };
+    const text = z.label ? `Z${z.phase} · ${z.label}` : `Z${z.phase}`;
+    const around = spotsAround(at, textWidth(text, `bold 12px ${mono}`) + 9, 20, radiusToCanvas(z.radius) / px + 6);
+    const spots = onMap([around[1]!, ...around]); // привычное место — над кругом
+    const spot = spots[freeSpot(spots, p.nameRects.major, taken)]!;
+    taken.push(spot);
+    return { text, x: (spot.x - at.x) * px, y: (spot.y - at.y) * px };
+  });
   const playerLabels = snapshot.placements.map((pl, i) => {
     const player = p.players.find((x) => x.id === pl.playerId);
     const at = discs[i]!;
     const lines = [`${player?.name} · ${player?.role}`, ...(pl.actionLabel ? [pl.actionLabel] : [])];
     const w = Math.min(PLAYER_LABEL_MAX, Math.max(...lines.map((x) => textWidth(x, `11px ${ui}`))) + 10);
     const h = lines.length * PLAYER_LINE + 6;
-    const around = spotsAround(at, w * k, h * k, (PLAYER_R + 1) * k);
-    const inside = around.filter((r) => r.x >= 0 && r.y >= 0 && r.x + r.w <= MAP_SIZE / px && r.y + r.h <= MAP_SIZE / px);
-    const spots = inside.length > 0 ? inside : around;
+    const spots = onMap(spotsAround(at, w * k, h * k, (PLAYER_R + 1) * k));
     const spot = spots[freeSpot(spots, p.nameRects.major, taken)]!;
     taken.push(spot);
     const x = (spot.x - at.x) / k;
@@ -111,11 +123,11 @@ export function TacticalLayer(p: Props) {
     <Group listening={interactive}>
       {/* 0. Круги шторма — ниже всего; мышь ловят только обводка и подпись, чтобы не мешать работе внутри круга */}
       {p.layers.storm &&
-        snapshot.stormCircles.map((z) => {
+        snapshot.stormCircles.map((z, i) => {
           const c = toCanvas(z.center);
           const r = radiusToCanvas(z.radius);
           const sel = isSel('storm', z.id);
-          const text = z.label ? `Z${z.phase} · ${z.label}` : `Z${z.phase}`;
+          const label = stormLabels[i]!;
           return (
             <Group key={z.id} x={c.x} y={c.y} {...dragProps({ kind: 'storm', id: z.id }, (n) => p.onMoveStorm(z.id, n))}>
               {/* тёмная подложка — обводка читается и на снегу, и на воде */}
@@ -132,9 +144,9 @@ export function TacticalLayer(p: Props) {
                 shadowOpacity={0.8}
               />
               <Circle radius={3 * px} fill={z.color} listening={false} />
-              <Label x={0} y={-r - 10 * px}>
-                <Tag fill="rgba(13,17,23,0.9)" stroke={sel ? p.accent : z.color} strokeWidth={1.5 * px} cornerRadius={4 * px} pointerDirection="down" pointerWidth={8 * px} pointerHeight={5 * px} />
-                <Text text={text} padding={4 * px} fontSize={12 * px} fontStyle="bold" fontFamily={mono} fill={z.color} />
+              <Label x={label.x} y={label.y}>
+                <Tag fill="rgba(13,17,23,0.9)" stroke={sel ? p.accent : z.color} strokeWidth={1.5 * px} cornerRadius={4 * px} />
+                <Text text={label.text} padding={4 * px} fontSize={12 * px} fontStyle="bold" fontFamily={mono} fill={z.color} />
               </Label>
             </Group>
           );

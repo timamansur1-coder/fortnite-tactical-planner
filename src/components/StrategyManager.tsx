@@ -83,13 +83,13 @@ export function StrategyManager({ onClose }: { onClose: () => void }) {
               aria-label="Поиск по названию"
             />
           </label>
-          <div className={s.modeFilter} role="radiogroup" aria-label="Фильтр по режиму">
+          <div className={p.segments} role="radiogroup" aria-label="Фильтр по режиму">
             {FILTERS.map((f) => (
               <button
                 key={f.id}
                 role="radio"
                 aria-checked={mode === f.id}
-                className={`${p.button} ${mode === f.id ? p.active : ''}`}
+                className={`${p.button} ${mode === f.id ? p.rest : ''}`}
                 onClick={() => setMode(f.id)}
               >
                 {f.label}
@@ -103,15 +103,15 @@ export function StrategyManager({ onClose }: { onClose: () => void }) {
           {list.map((st) => {
             const isActive = st.id === activeId;
             return (
-              <li key={st.id} className={`${s.card} ${isActive ? s.active : ''}`} aria-label={st.name || 'Без названия'}>
+              <li key={st.id} className={s.card} aria-label={st.name || 'Без названия'}>
                 <div className={s.info}>
                   <div className={s.title}>
                     <span className={s.name}>{st.name || 'Без названия'}</span>
                     {isActive && <span className={s.open}>открыта</span>}
                   </div>
                   <div className={`${s.meta} mono`}>
-                    <span className={s.badge}>{MODE_LABEL[st.mode]}</span>
-                    <span className={`${s.badge} ${st.status === 'saved' ? s.saved : ''}`}>{st.status === 'saved' ? 'Saved' : 'Draft'}</span>
+                    <span>{MODE_LABEL[st.mode]}</span>
+                    <span className={st.status === 'saved' ? s.saved : ''}>{st.status === 'saved' ? 'Saved' : 'Draft'}</span>
                     <span title="Этапы, где есть что-то на карте или план">
                       этапов {filledStageCount(st)}/{STAGES.length}
                     </span>

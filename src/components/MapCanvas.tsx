@@ -43,7 +43,7 @@ import { textWidth } from '../utils/textWidth';
 import { isLootVisible } from '../domain/lootVisibility';
 import { isControl, isTextEntry } from './keys';
 import s from './CanvasArea.module.css';
-import l from '../styles/live.module.css';
+import l from '../styles/ui.module.css';
 import { MapQuickBar } from './MapQuickBar';
 import { LootBar } from './LootBar';
 
@@ -55,16 +55,15 @@ const FIT_PADDING = { desktop: 24, live: 16, mobile: 8 };
 const NO_INSETS: Insets = { top: 0, bottom: 0 };
 const MOBILE_INSETS: Insets = { top: 58, bottom: 66 }; // ряд лута сверху, инструменты и Fit снизу
 const MOBILE_LIVE_INSETS: Insets = { top: 120, bottom: 196 }; // Live: две строки сверху, панель этапов и инструментов снизу
-const FLIGHT_MS = 350; // перелёт камеры в Live
-const SELECT_COLOR = '#3B82F6'; // выделение на карте вне Live
+const FLIGHT_MS = 350; // перелёт камеры
 const GRID_STEP = 1000; // в нормализованных единицах
 const SMALL_MARKERS_BELOW = 60; // % зума, ниже которого маркеры уменьшаются
 const SMALL_MARKER_FACTOR = 0.6;
 const ROUTE_MIN_GAP_PX = 6; // точки маршрута ближе этого (px экрана) считаются одной — двойной клик
 const ZONE_DRAG_MIN_PX = 6; // протяжка короче — зона с радиусом по умолчанию
 const LANDMARKS_FROM_ZOOM = 1.4; // от «вписать»: мелкие ориентиры подписываются только при приближении
-const LABEL_PAD = 2; // обводка названия POI с зазором
-const LIVE_LABEL_PAD_X = 5; // Live: поля подложки по бокам
+const LABEL_PAD = 2; // поля подложки названия сверху и снизу
+const LABEL_PAD_X = 5; // поля подложки по бокам
 const POI_HIT_PX = { mouse: 8, touch: 22 }; // радиус нажатия вокруг точки: для пальца зона 44 px
 const CLICK_SLOP_PX = 4; // сдвиг мыши больше — это пан, а не клик по POI
 const TAP_SLOP_PX = 10; // то же для пальца: он дрожит сильнее мыши
@@ -83,7 +82,7 @@ function FallbackGrid() {
   for (let v = 0; v <= 10000; v += GRID_STEP) {
     const c = normalizedToCanvas({ x: v, y: v }, MAP_SIZE).x;
     const major = v % 5000 === 0;
-    const stroke = major ? '#3B82F6' : '#30363D';
+    const stroke = major ? '#4A5563' : '#30363D';
     lines.push(
       <Line key={`v${v}`} points={[c, 0, c, MAP_SIZE]} stroke={stroke} strokeWidth={1} strokeScaleEnabled={false} />,
       <Line key={`h${v}`} points={[0, c, MAP_SIZE, c]} stroke={stroke} strokeWidth={1} strokeScaleEnabled={false} />,
@@ -166,11 +165,10 @@ export function MapCanvas() {
   const live = useEditorStore((st) => st.liveMode);
   const insets = !mobile ? NO_INSETS : live ? MOBILE_LIVE_INSETS : MOBILE_INSETS;
   const padding = FIT_PADDING[mobile ? 'mobile' : live ? 'live' : 'desktop'];
-  const padX = live ? LIVE_LABEL_PAD_X : LABEL_PAD;
   const { ui: font } = useCanvasFonts();
   const view = useMemo(() => ({ ...size, insets }), [size, insets]);
   const fit = useMemo(() => fitCamera(view, MAP_SIZE, padding), [view, padding]);
-  const accent = useMemo(() => (live ? getComputedStyle(document.documentElement).getPropertyValue('--live-accent').trim() : SELECT_COLOR), [live]);
+  const accent = useMemo(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim(), []);
   const zoomPct = cam ? Math.round((cam.scale / fit.scale) * 100) : 100;
   // сундуки рисуются поверх остального лута, редкие — поверх обычных
   const ordered = useMemo(() => [...allObjects].sort((a, b) => drawRank(a) - drawRank(b)), [allObjects]);
@@ -196,7 +194,7 @@ export function MapCanvas() {
         text,
         fontSize,
         spacing,
-        w: textW + 2 * padX,
+        w: textW + 2 * LABEL_PAD_X,
         h: fontSize + 2 * LABEL_PAD,
         dot: poi.major ? 6 : 5,
         ...normalizedToCanvas(poi.position, MAP_SIZE),
@@ -205,7 +203,7 @@ export function MapCanvas() {
     });
     const places = placeLabels(labels, MAP_SIZE, fit.scale);
     return labels.map((l, i) => ({ ...l, from: places[i]!.from, box: labelBox(l, places[i]!.side) }));
-  }, [pois, fit.scale, mobile, padX, font]);
+  }, [pois, fit.scale, mobile, font]);
   const camScale = cam?.scale ?? 0;
   /** Точки на экране: у крупных — всегда, название — только если помещается. */
   const shownPois = useMemo(
@@ -232,14 +230,14 @@ export function MapCanvas() {
   };
 
   // Вход в Live и выход: область карты меняет размер — вписываем карту заново (приближенная сохраняет зум и центр).
-  // Перелёт камеры — только в Live и без prefers-reduced-motion. Палец, мышь или колесо сразу его прерывают.
+  // Перелёт камеры — без prefers-reduced-motion. Палец, мышь или колесо сразу его прерывают.
   const flightRef = useRef(0);
   const stopFlight = useCallback(() => cancelAnimationFrame(flightRef.current), []);
   const flyTo = useCallback(
     (to: Camera) => {
       stopFlight();
       const from = camRef.current;
-      if (!from || !useEditorStore.getState().liveMode || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return setCam(to);
+      if (!from || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return setCam(to);
       const start = performance.now();
       const step = (now: number) => {
         const t = Math.min(1, Math.max(0, (now - start) / FLIGHT_MS));
@@ -639,33 +637,31 @@ export function MapCanvas() {
     [objects, cam, size],
   );
   // над маршрутами и зонами, чтобы линии не перечёркивали названия
-  const names = shownPois.length > 0 && cam && (
+  // (memo: при сдвиге масштаб тот же, и React не пересобирает названия на каждом кадре)
+  const names = useMemo(() => shownPois.length > 0 && camScale > 0 && (
     <Group listening={false}>
       {shownPois.map(({ poi: p, x, y, w, h, text, fontSize, spacing, box, named }) => (
         // масштаб 1/scale: подпись векторная и одного размера на экране при любом зуме — не мылится
-        <Group key={p.id} x={x} y={y} scaleX={1 / cam.scale} scaleY={1 / cam.scale}>
+        <Group key={p.id} x={x} y={y} scaleX={1 / camScale} scaleY={1 / camScale}>
           <Circle radius={p.major ? 4 : 3} fill={p.major ? '#FFFFFF' : '#C9D1D9'} stroke="#0D1117" strokeWidth={1.5} />
-          {/* Live: мягкая тёмная подложка вместо толстой обводки; тень Konva на каждом кадре дорогая */}
-          {named && live && <Rect x={box.x} y={box.y} width={w} height={h} cornerRadius={4} fill="#0B0E13" opacity={0.74} perfectDrawEnabled={false} />}
+          {/* мягкая тёмная подложка вместо толстой обводки; тень Konva на каждом кадре дорогая */}
+          {named && <Rect x={box.x} y={box.y} width={w} height={h} cornerRadius={4} fill="#0B0E13" opacity={0.74} perfectDrawEnabled={false} />}
           {named && (
             <Text
               text={text}
-              x={box.x + padX}
+              x={box.x + LABEL_PAD_X}
               y={box.y + LABEL_PAD}
               fontSize={fontSize}
               fontFamily={font}
               fontStyle={p.major ? 'bold' : 'normal'}
               letterSpacing={spacing}
               fill={p.major ? '#FFFFFF' : '#C9D1D9'}
-              stroke={live ? undefined : '#0D1117'}
-              strokeWidth={live ? 0 : 3}
-              fillAfterStrokeEnabled
             />
           )}
         </Group>
       ))}
     </Group>
-  );
+  ), [shownPois, camScale, font]);
   const cursorClass = panning ? s.grabbing : authoring || tool !== 'select' ? s.crosshair : overPoi ? s.pointer : s.grab;
   const mapStatus =
     map === null ? 'загрузка…' : `${SOURCE_LABEL[map.source]}${status === 'error' ? ', картинка недоступна' : ''}`;
@@ -716,7 +712,6 @@ export function MapCanvas() {
                 ) : (
                   <FallbackGrid />
                 )}
-                {!live && <Rect width={MAP_SIZE} height={MAP_SIZE} stroke="#30363D" strokeWidth={1} strokeScaleEnabled={false} />}
               </Group>
               <GameObjectsLayer
                 objects={rendered}
@@ -725,7 +720,7 @@ export function MapCanvas() {
                 markerScale={1 / cam.scale}
                 labels={labelRects}
                 selectedId={authoring ? selectedId : null}
-                live={live}
+                accent={accent}
                 shown={shownLoot}
                 iconScale={mobile ? 1.05 : 1.25}
                 canDrag={canDragMarker}
@@ -776,20 +771,16 @@ export function MapCanvas() {
             </Layer>
           </Stage>
         )}
-        {live ? (
-          <div className={`${l.group} ${s.corner}`} data-map-overlay>
-            <button className={l.btn} onClick={resetCamera} title="Показать всю карту (Fit to Screen)" aria-label="Показать всю карту">
-              <Maximize size={18} aria-hidden />
-            </button>
+        <div className={`${l.group} ${s.corner} ${live ? s.cornerLive : ''}`} data-map-overlay>
+          <button className={l.btn} onClick={resetCamera} title="Показать всю карту (Fit to Screen)" aria-label="Показать всю карту">
+            <Maximize size={18} aria-hidden />
+          </button>
+          {live && (
             <button className={l.btn} onClick={() => useEditorStore.getState().setLiveMode(false)} title="Выйти из Live Match Mode (Tab)">
               <X size={18} aria-hidden /> <span>Выйти</span> <kbd className={s.key}>Tab</kbd>
             </button>
-          </div>
-        ) : (
-          <button className={s.fit} onClick={resetCamera} title="Вписать карту в экран (Fit to Screen)">
-            <Maximize size={14} aria-hidden /> <span className={s.fitLabel}>Fit</span>
-          </button>
-        )}
+          )}
+        </div>
         <LootBar />
         <MapQuickBar minGap={pxToNormalized(ROUTE_MIN_GAP_PX)} />
       </div>
@@ -801,11 +792,11 @@ export function MapCanvas() {
         </span>
         {authoring && <span className={s.authoring}>AUTHORING</span>}
         <span className={s.extra} title="На экране / всего в базе">obj: {rendered.length}/{allObjects.length}</span>
-        <span className={s.extra} title={check.signature ? `Сигнатура карты (mapSignature): ${check.signature}` : undefined}>
+        <span className={`${s.extra} ${s.shrink}`} title={check.signature ? `Сигнатура карты (mapSignature): ${check.signature}` : undefined}>
           map: {mapStatus}
           {check.signature && <> · {check.signature}</>}
         </span>
-        <span className={s.extra} title={CALIBRATION_HINT[check.mode]}>
+        <span className={`${s.extra} ${s.shrink}`} title={CALIBRATION_HINT[check.mode]}>
           poi: {map?.data ? map.data.pois.length : 0}
           {check.mode === 'kept' ? ' (карта новая — проверить)' : check.mode === 'off' && map?.data ? ' (не откалиброваны)' : ''}
         </span>

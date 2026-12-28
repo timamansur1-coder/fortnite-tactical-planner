@@ -1,49 +1,21 @@
-/* Кнопки лута поверх карты: ряд сверху, на телефоне — во всю ширину */
-.bar { position: absolute; top: 10px; left: 10px; z-index: 5; display: flex; gap: 6px; }
-.btn {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 44px;
-  min-height: 44px;
-  padding: 4px 10px;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  font-size: 12px;
-  line-height: 1.2;
-  text-align: left;
-  cursor: pointer;
-  touch-action: manipulation;
-}
-.btn:hover { background: var(--panel-hover); }
-.text { display: grid; gap: 2px; }
-.mode { display: inline-flex; align-items: center; gap: 4px; color: var(--text-muted); }
-.always { border-color: var(--accent); }
-.always .mode { color: var(--text); }
-.hidden { border-style: dashed; }
+/* Кнопки лута поверх карты. Обычный режим — ряд сверху; Live на компьютере — столбик под верхней группой, режим справа. */
+.bar { position: absolute; top: var(--space-3); left: var(--space-3); z-index: 5; }
+.btn { justify-content: flex-start; line-height: 1.25; text-align: left; }
+.text { display: grid; }
+.mode { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--text-s); font-weight: 400; color: var(--text-2); }
+.always,
+.always .mode { color: var(--accent); }
+.hidden { color: var(--text-2); }
 .hidden .text > :first-child { text-decoration: line-through; }
-.hidden .sprite { opacity: 0.35; filter: grayscale(1); }
+.hidden .sprite { opacity: 0.4; filter: grayscale(1); }
+
+.live { top: calc(var(--space-4) + var(--tap) + 2 * var(--space-1) + var(--space-3)); left: var(--space-4); flex-direction: column; width: 256px; }
+.live .text { flex: 1; display: flex; justify-content: space-between; }
 
 /* телефон: один ряд над островом */
 @media (max-width: 900px) {
-  .bar { top: 8px; left: 8px; right: 8px; gap: 4px; }
-  .btn { flex: 1 1 0; min-width: 0; gap: 6px; padding: 4px 6px; white-space: nowrap; }
-}
-
-/* Live: одна плавающая группа; на компьютере — столбиком под верхней группой, режим справа */
-.liveBar { position: absolute; top: calc(var(--space-4) + var(--tap) + 2 * var(--space-1) + var(--space-3)); left: var(--space-4); z-index: 5; flex-direction: column; width: 256px; }
-.liveBtn { justify-content: flex-start; }
-.liveBtn .text { flex: 1; display: flex; justify-content: space-between; }
-.liveBtn .mode { font-size: var(--text-s); font-weight: 400; color: var(--live-text-2); }
-.live-always,
-.live-always .mode { color: var(--live-accent); }
-.live-hidden { color: var(--live-text-2); }
-.live-hidden .text > :first-child { text-decoration: line-through; }
-.live-hidden .sprite { opacity: 0.4; filter: grayscale(1); }
-
-@media (max-width: 900px) {
-  .liveBar { top: calc(2 * var(--space-2) + var(--tap) + 2 * var(--space-1) + env(safe-area-inset-top)); left: var(--space-2); right: var(--space-2); width: auto; flex-direction: row; }
-  .liveBtn { flex: 1 1 0; min-width: 0; padding: 0 var(--space-2); }
-  .liveBtn .text { display: grid; gap: 0; line-height: 1.25; }
+  .bar { top: var(--space-2); left: var(--space-2); right: var(--space-2); }
+  .live { top: calc(2 * var(--space-2) + var(--tap) + 2 * var(--space-1) + env(safe-area-inset-top)); width: auto; flex-direction: row; }
+  .btn { flex: 1 1 0; min-width: 0; padding: 0 var(--space-2); }
+  .live .text { display: grid; }
 }
