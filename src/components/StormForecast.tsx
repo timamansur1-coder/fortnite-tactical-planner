@@ -87,8 +87,9 @@ export function ForecastShapes({ px, drag }: { px: number; drag: StormDrag }) {
       {f.kind === 'ring' && (
         <>
           {outline(f.shift, [1, 7])}
-          {outline(f.outer, [12, 8])}
-          {f.inner > 0 && outline(f.inner, [12, 8])}
+          {/* зона-точка (r = 0) может попасть только на кольцо центров — пунктир там лишний */}
+          {f.radius > 0 && outline(f.outer, [12, 8])}
+          {f.radius > 0 && f.inner > 0 && outline(f.inner, [12, 8])}
         </>
       )}
     </Group>
@@ -129,6 +130,7 @@ export function ForecastCard({ live }: { live: boolean }) {
         </button>
       </div>
       {f?.kind === 'ring' && <p className={s.approx}>Приблизительно: не проверено в реальных матчах</p>}
+      {v.mismatch && <p className={s.approx}>Радиус круга не совпадает с зоной {v.mismatch.phase}: расчёт по игровому радиусу {v.mismatch.radiusMeters} м.</p>}
       {open && (
         <div className={s.body}>
           {v.message ? (
@@ -141,7 +143,7 @@ export function ForecastCard({ live }: { live: boolean }) {
                   {f.kind === 'ring' && (
                     <>
                       <li><Swatch kind="dots" />Где может быть центр</li>
-                      <li><Swatch kind="dash" />Куда может попасть зона</li>
+                      {f.radius > 0 && <li><Swatch kind="dash" />Куда может попасть зона</li>}
                     </>
                   )}
                   {f.radius > 0 && <li><Swatch kind="fill" />Гуще — вероятнее</li>}
@@ -149,7 +151,6 @@ export function ForecastCard({ live }: { live: boolean }) {
                 {f.radius === 0 && <p>Зона {f.zone} схлопывается в точку.</p>}
                 <p>Расчёт по размерам зон, не точное предсказание.</p>
                 <p className={s.warn}><TriangleAlert size={12} aria-hidden /> Разделение шторма не учитывается.</p>
-                {v.mismatch && <p className={s.warn}>Радиус круга не совпадает с зоной {v.mismatch.phase}: расчёт по игровому радиусу {v.mismatch.radiusMeters} м.</p>}
               </>
             )
           )}

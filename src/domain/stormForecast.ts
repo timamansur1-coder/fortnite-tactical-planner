@@ -58,7 +58,8 @@ export function forecastProbability(f: StormForecast, dist: number): number {
     if (f.safe !== null && dist <= f.safe) return 1;
     return Math.min(1, overlapArea(dist, f.spread, f.radius) / (Math.PI * f.spread ** 2));
   }
-  if (dist === 0) return f.shift <= f.radius ? 1 : 0;
+  // предел формулы в центре: при сдвиге, равном радиусу, — половина направлений
+  if (dist === 0) return f.shift < f.radius ? 1 : f.shift === f.radius ? 0.5 : 0;
   const cos = (f.shift ** 2 + dist ** 2 - f.radius ** 2) / (2 * f.shift * dist);
   return Math.acos(Math.min(1, Math.max(-1, cos))) / Math.PI;
 }

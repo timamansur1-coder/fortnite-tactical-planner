@@ -99,6 +99,11 @@ describe('кольцо', () => {
     expect(forecastProbability(f, 20_000)).toBeGreaterThan(0.09);
     expect(forecast('competitive', 7)).toMatchObject({ inner: 0, outer: 20_000 }); // сдвиг = радиусу
   });
+  it.each([6, 7])('сдвиг равен радиусу (competitive, зона %i): в центре половина, без скачка до единицы', (n) => {
+    const f = forecast('competitive', n);
+    expect(forecastProbability(f, 0)).toBe(0.5);
+    expect(forecastProbability(f, 1)).toBeCloseTo(0.5, 3);
+  });
   it('зона 12 схлопывается в точку: вероятность накрыть место нулевая, кольцо центров остаётся', () => {
     const f = forecast('br', 12);
     expect(f).toMatchObject({ inner: 10_000, outer: 10_000 });
