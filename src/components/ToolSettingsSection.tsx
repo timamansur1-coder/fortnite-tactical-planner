@@ -6,6 +6,7 @@ import { useEditorStore } from '../store/useEditorStore';
 import { ANNOTATION_CATEGORIES, MIN_ZONE_RADIUS, ROUTE_KINDS, STORM_COLORS, STORM_LABELS, STORM_PHASE_MAX, TEXT_LIMITS } from '../domain/constants';
 import { activeStormProfile, useStormPhasesStore } from '../store/useStormPhasesStore';
 import { findPhase, phaseCircleRadius } from '../domain/stormPhases';
+import { ForecastToggle } from './StormForecast';
 
 export const LINE_STYLES: { id: LineStyle; label: string }[] = [
   { id: 'solid', label: 'Сплошная' },
@@ -99,6 +100,7 @@ export function ToolSettingsSection() {
           <span className={p.label}>Цвет</span>
           <StormColorPicker value={storm.color} onChange={(color) => setStorm({ color })} />
           <p className={`${s.hint} ${s.span2}`}>Клик по карте — круг выбранной зоны с радиусом из игровых данных</p>
+          <ForecastToggle className={`${p.button} ${s.span2}`} />
         </div>
       )}
       {tool === 'bus' && (

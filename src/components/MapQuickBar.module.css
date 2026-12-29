@@ -9,11 +9,19 @@
 .danger { color: var(--danger); }
 .mobileOnly { display: none; }
 
-@media (max-width: 900px) {
+@media (max-width: 900px), (max-height: 540px) and (orientation: landscape) {
   .rail,
   .mobileOnly { display: flex; }
   .draft { bottom: calc(var(--tap) + 2 * var(--space-1) + 2 * var(--space-2)); }
   .pillLabel { display: none; }
   /* Live: под кнопками лута, снизу место занято панелью */
   .draftLive { top: calc(4 * var(--space-2) + 2 * var(--tap) + 4 * var(--space-1) + env(safe-area-inset-top)); bottom: auto; }
+}
+
+/* низкий экран (телефон на боку) */
+@media (max-height: 540px) and (orientation: landscape) {
+  /* инструменты — в два столбца слева, плашки — внизу по центру */
+  .rail { right: auto; display: grid; grid-template-columns: repeat(2, var(--tap)); top: var(--space-2); bottom: auto; }
+  .draft { bottom: var(--space-2); }
+  .draftLive { top: var(--space-2); bottom: auto; }
 }

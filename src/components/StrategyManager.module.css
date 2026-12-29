@@ -44,7 +44,7 @@
 .confirmText { font-size: var(--text-s); color: var(--danger); white-space: nowrap; }
 .danger { color: var(--danger); }
 
-@media (max-width: 900px) {
+@media (max-width: 900px), (max-height: 540px) and (orientation: landscape) {
   .backdrop { padding-top: 0; place-items: end stretch; }
   .dialog { width: 100%; max-height: 92dvh; border-radius: var(--radius-l) var(--radius-l) 0 0; padding-bottom: env(safe-area-inset-bottom); }
   .close { width: var(--tap); height: var(--tap); }
@@ -58,3 +58,13 @@
   .actions { flex: 1 1 100%; justify-content: flex-end; flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: reduce) { .backdrop { animation: none; } }
+
+/* низкий экран (телефон на боку) */
+@media (max-height: 540px) and (orientation: landscape) {
+  .create { grid-template-columns: 1fr 110px auto; padding-block: var(--space-2); }
+  .create > :first-child { grid-column: auto; }
+  .filters { flex-wrap: nowrap; padding-bottom: var(--space-2); }
+  .search { flex: 1; }
+  .filters > [role='radiogroup'] { flex: none; }
+  .filters > [role='radiogroup'] > button { padding: 0 var(--space-3); }
+}

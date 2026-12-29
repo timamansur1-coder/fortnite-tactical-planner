@@ -26,4 +26,4 @@
 .ok { color: var(--accent); }
 .error { color: var(--danger); }
 
-@media (max-width: 900px) { .type { min-height: var(--tap); } }
+@media (max-width: 900px), (max-height: 540px) and (orientation: landscape) { .type { min-height: var(--tap); } }

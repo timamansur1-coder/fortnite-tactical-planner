@@ -21,6 +21,9 @@ export interface StormPhase {
   damage: number;
   /** damage × 100 — совпадает с известным уроном шторма 1/2/5/8/10 в секунду. */
   damagePerSecond: number;
+  /** Сдвиг центра при переходе В эту зону, см UE (`ForceDistanceMin/Max`); 0 — принудительного сдвига нет. */
+  shiftMinCm: number;
+  shiftMaxCm: number;
 }
 
 export interface StormProfile {
@@ -80,12 +83,14 @@ function readRow(rows: Record<string, unknown>, name: string): CurveRow {
   return { InterpMode: r.InterpMode, Keys: keys };
 }
 
-/** Фазы 1..12 из строк `Default.SafeZone.{Radius,WaitTime,ShrinkTime,Damage}` таблицы (поле Rows дампа). */
+/** Фазы 1..12 из строк `Default.SafeZone.{Radius,WaitTime,ShrinkTime,Damage,ForceDistanceMin,ForceDistanceMax}` таблицы (поле Rows дампа). */
 export function buildStormPhases(rows: Record<string, unknown>, gridPerCm: number): StormPhase[] {
   const radius = readRow(rows, 'Default.SafeZone.Radius');
   const wait = readRow(rows, 'Default.SafeZone.WaitTime');
   const shrink = readRow(rows, 'Default.SafeZone.ShrinkTime');
   const damage = readRow(rows, 'Default.SafeZone.Damage');
+  const shiftMin = readRow(rows, 'Default.SafeZone.ForceDistanceMin');
+  const shiftMax = readRow(rows, 'Default.SafeZone.ForceDistanceMax');
   const round1 = (n: number) => Math.round(n * 10) / 10;
   return Array.from({ length: STORM_PHASE_COUNT }, (_, i) => {
     const phase = i + 1;
@@ -100,6 +105,8 @@ export function buildStormPhases(rows: Record<string, unknown>, gridPerCm: numbe
       shrinkSec: round1(evalCurve(shrink, phase)),
       damage: dmg,
       damagePerSecond: Math.round(dmg * 100 * 100) / 100,
+      shiftMinCm: Math.round(evalCurve(shiftMin, phase)),
+      shiftMaxCm: Math.round(evalCurve(shiftMax, phase)),
     };
   });
 }
@@ -137,6 +144,8 @@ export function parseStormPhases(raw: unknown): StormPhasesFile {
         shrinkSec: num(f.shrinkSec),
         damage: num(f.damage),
         damagePerSecond: num(f.damagePerSecond),
+        shiftMinCm: num(f.shiftMinCm),
+        shiftMaxCm: num(f.shiftMaxCm),
       };
     });
     return { id, label: p.label, playlist: p.playlist, gameData: p.gameData, phases };

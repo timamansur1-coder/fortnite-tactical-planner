@@ -13,9 +13,17 @@
 .live .text { flex: 1; display: flex; justify-content: space-between; }
 
 /* телефон: один ряд над островом */
-@media (max-width: 900px) {
+@media (max-width: 900px), (max-height: 540px) and (orientation: landscape) {
   .bar { top: var(--space-2); left: var(--space-2); right: var(--space-2); }
   .live { top: calc(2 * var(--space-2) + var(--tap) + 2 * var(--space-1) + env(safe-area-inset-top)); width: auto; flex-direction: row; }
   .btn { flex: 1 1 0; min-width: 0; padding: 0 var(--space-2); }
   .live .text { display: grid; }
+}
+
+/* низкий экран (телефон на боку) */
+@media (max-height: 540px) and (orientation: landscape) {
+  /* столбик у края: остров — по центру между группами */
+  .bar { left: auto; right: var(--space-2); width: 128px; flex-direction: column; }
+  .live { left: var(--space-2); right: auto; }
+  .btn { flex: none; }
 }

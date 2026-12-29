@@ -1,0 +1,41 @@
+/* Легенда прогноза: на компьютере — слева внизу, в Live — в левом поле под кнопками лута, мимо карты */
+.card { position: absolute; z-index: 4; left: var(--space-2); bottom: var(--space-2); flex-direction: column; gap: 0; width: 260px; max-height: calc(100% - 2 * var(--space-2)); overflow-y: auto; font-size: var(--text-s); }
+/* 240px — высота «стратегия + лут», 140px — панель плана снизу */
+@media (min-width: 901px) and (min-height: 541px) {
+  .card.live { left: var(--space-4); bottom: auto; top: 240px; width: 256px; max-height: calc(100% - 240px - 140px); }
+}
+.head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); }
+.head .title { flex: 1; min-width: 0; white-space: normal; text-align: left; justify-content: flex-start; gap: var(--space-1); min-height: var(--control); padding: 0 var(--space-2); font-weight: 600; }
+.head .close { min-width: var(--control); min-height: var(--control); padding: 0; }
+.body { display: grid; gap: var(--space-1); padding: 0 var(--space-2) var(--space-1); line-height: 1.3; }
+.body p { margin: 0; color: var(--text-2); }
+.body ul { display: flex; flex-wrap: wrap; gap: 2px var(--space-3); margin: 0; padding: 0; list-style: none; }
+.body li { display: flex; align-items: center; gap: var(--space-2); }
+.swatch { flex: none; }
+/* :active в списке — чтобы перебить серый фон кнопок панели и Live при наведении и нажатии */
+button.toggle[aria-pressed='true'],
+button.toggle[aria-pressed='true']:active:not(:disabled) { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+@media (hover: hover) { button.toggle[aria-pressed='true']:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, white); } }
+.body p.warn,
+.approx { color: var(--warn); }
+.approx { margin: 0; padding: 0 var(--space-2) var(--space-1); line-height: 1.3; }
+
+/* телефон: под кнопками лута, во всю ширину — чтобы занимать меньше карты по высоте */
+@media (max-width: 900px) {
+  .card,
+  .card.live { left: var(--space-2); right: var(--space-2); bottom: auto; translate: none; width: auto; top: calc(var(--tap) + 2 * var(--space-1) + 2 * var(--space-2)); }
+  .card.live { top: calc(4 * var(--space-2) + 2 * var(--tap) + 4 * var(--space-1) + env(safe-area-inset-top)); }
+}
+
+@media (max-width: 900px) and (orientation: portrait) {
+  .card.live.pill { top: calc(5 * var(--space-2) + 3 * var(--tap) + 6 * var(--space-1) + env(safe-area-inset-top)); }
+}
+
+/* телефон на боку: слева от карты; в Live — справа, над панелью */
+@media (max-height: 540px) and (orientation: landscape) {
+  .card { left: calc(2 * var(--tap) + 3 * var(--space-2)); right: auto; top: var(--space-2); bottom: auto; width: 180px; }
+  .card.live { left: auto; right: var(--space-2); top: calc(var(--tap) + 2 * var(--space-1) + 2 * var(--space-2)); width: 292px; max-height: 122px; font-size: 11px; } /* выше панели Live */
+  .card.live .body,
+  .card.live .approx { line-height: 1.25; }
+  .card.pill:not(.live) { max-height: calc(100% - var(--tap) - 2 * var(--space-1) - 3 * var(--space-2)); }
+}

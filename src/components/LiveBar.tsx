@@ -6,6 +6,7 @@ import l from '../styles/ui.module.css';
 import { useEditorStore } from '../store/useEditorStore';
 import { STAGES, STORM_PHASE_MAX } from '../domain/constants';
 import { StormPhaseInfo, StormProfileSelect } from './ToolSettingsSection';
+import { ForecastToggle } from './StormForecast';
 import { activeStormPhase, useStormPhasesStore } from '../store/useStormPhasesStore';
 
 const TOOL_BUTTONS: { tool: EditorTool; key?: string; label: string; Icon: typeof Bus }[] = [
@@ -58,6 +59,7 @@ export function LiveBar() {
             <div className={s.stormInfo}>
               <StormProfileSelect />
               <StormPhaseInfo phase={stormPhase} />
+              <ForecastToggle className={`${l.btn} ${s.forecast}`} />
             </div>
           </div>
         )}

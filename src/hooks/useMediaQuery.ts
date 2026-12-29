@@ -13,4 +13,7 @@ export function useMediaQuery(query: string) {
   return match;
 }
 
-export const MOBILE_QUERY = '(max-width: 900px)';
+/** Телефон на боку: по высоте места мало, кнопки уходят к левому и правому краю. */
+export const LOW_QUERY = '(max-height: 540px) and (orientation: landscape)';
+/** Телефонная раскладка. Те же условия — в @media стилей. */
+export const MOBILE_QUERY = `(max-width: 900px), ${LOW_QUERY}`;
