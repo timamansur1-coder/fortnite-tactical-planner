@@ -48,7 +48,7 @@ textarea.input { padding-block: var(--space-2); }
 .input:focus-visible, .select:focus-visible { outline-offset: 0; }
 
 /* Телефон: крупнее цели касания и 16px в полях (иначе iOS приближает страницу при фокусе) */
-@media (max-width: 900px) {
+@media (max-width: 900px), (max-height: 540px) and (orientation: landscape) {
   .panel { border-radius: 0; }
   .button, .input, .select { min-height: var(--tap); }
   .input, .select { font-size: var(--text-l); }

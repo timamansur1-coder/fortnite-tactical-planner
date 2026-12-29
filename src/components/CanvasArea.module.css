@@ -30,11 +30,16 @@
 .authoring { color: var(--accent); }
 .coords { margin-left: auto; }
 
-@media (max-width: 900px) {
+@media (max-width: 900px), (max-height: 540px) and (orientation: landscape) {
   .area { border-radius: 0; }
   .status { gap: var(--space-3); }
   .extra { display: none; }
   .corner { top: auto; bottom: var(--space-2); right: var(--space-2); }
   .cornerLive { top: calc(var(--space-2) + env(safe-area-inset-top)); bottom: auto; }
   .key { display: none; }
+}
+
+/* низкий экран (телефон на боку) */
+@media (max-height: 540px) and (orientation: landscape) {
+  .status { padding-block: 0; }
 }

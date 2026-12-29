@@ -111,6 +111,12 @@ describe('fitCamera', () => {
     expect(cam.y).toBeCloseTo(70);
     expect(cam.x).toBeCloseTo(25);
   });
+  it('телефон на боку: карта вписана и отцентрирована между кнопками слева и справа', () => {
+    const cam = fitCamera({ width: 600, height: 500, insets: { top: 0, bottom: 0, left: 100, right: 160 } }, 2000, 10);
+    expect(cam.scale * 2000).toBeCloseTo(320); // 600 − 100 − 160 − 2·10
+    expect(cam.x).toBeCloseTo(110);
+    expect(cam.y).toBeCloseTo(90);
+  });
   it('never returns zero or negative scale for tiny viewports', () => {
     expect(fitCamera({ width: 10, height: 10 }, 2000, 50).scale).toBeGreaterThan(0);
   });
@@ -167,6 +173,25 @@ describe('refitCamera', () => {
     const b = screenToCanvas({ x: 720, y: 357.5 }, next);
     expect(b.x).toBeCloseTo(a.x);
     expect(b.y).toBeCloseTo(a.y);
+  });
+
+  it('поворот экрана (keepScale): видимый масштаб и центр прежние, туда и обратно', () => {
+    const cam = { scale: from.fit.scale * 3, x: -500, y: -700 };
+    const turned = refitCamera(cam, from, to, null, true);
+    expect(turned.scale).toBe(cam.scale);
+    const a = screenToCanvas({ x: 470, y: 363 }, cam);
+    const b = screenToCanvas({ x: 720, y: 357.5 }, turned);
+    expect(b.x).toBeCloseTo(a.x);
+    expect(b.y).toBeCloseTo(a.y);
+    const back = refitCamera(turned, to, from, null, true);
+    expect(back.x).toBeCloseTo(cam.x);
+    expect(back.y).toBeCloseTo(cam.y);
+  });
+
+  it('keepScale: общий план вписывается заново; если на новом экране карта помещается целиком — тоже', () => {
+    expect(refitCamera(from.fit, from, to, null, true)).toEqual(to.fit);
+    const big = view(3000, 3000);
+    expect(refitCamera({ scale: from.fit.scale * 2, x: 0, y: 0 }, from, big, null, true)).toEqual(big.fit);
   });
 
   it('смена экрана во время перелёта → вид на цель перелёта, а не на промежуточный кадр', () => {

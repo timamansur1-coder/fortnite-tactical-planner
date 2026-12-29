@@ -42,7 +42,7 @@
 .icon { flex: none; }
 .icon.off { opacity: 0.4; }
 
-@media (max-width: 900px) {
+@media (max-width: 900px), (max-height: 540px) and (orientation: landscape) {
   .row,
   .switch { min-height: var(--tap); }
 }

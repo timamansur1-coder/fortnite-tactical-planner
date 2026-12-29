@@ -26,7 +26,7 @@ import {
 import { useCanvasFonts } from '../hooks/useCanvasFonts';
 import { useHtmlImage } from '../hooks/useHtmlImage';
 import { useMapPois } from '../hooks/useMapData';
-import { MOBILE_QUERY, useMediaQuery } from '../hooks/useMediaQuery';
+import { LOW_QUERY, MOBILE_QUERY, useMediaQuery } from '../hooks/useMediaQuery';
 import { useEditorStore } from '../store/useEditorStore';
 import { useMapObjectsStore } from '../store/useMapObjectsStore';
 import { GameObjectsLayer } from './GameObjectsLayer';
@@ -55,6 +55,9 @@ const FIT_PADDING = { desktop: 24, live: 16, mobile: 8 };
 const NO_INSETS: Insets = { top: 0, bottom: 0 };
 const MOBILE_INSETS: Insets = { top: 58, bottom: 66 }; // ряд лута сверху, инструменты и Fit снизу
 const MOBILE_LIVE_INSETS: Insets = { top: 120, bottom: 196 }; // Live: две строки сверху, панель этапов и инструментов снизу
+// телефон на боку: кнопки по бокам, остров между ними
+const LOW_INSETS: Insets = { top: 0, bottom: 0, left: 112, right: 144 };
+const LOW_LIVE_INSETS: Insets = { top: 0, bottom: 0, left: 160, right: 288 };
 const FLIGHT_MS = 350; // перелёт камеры
 const GRID_STEP = 1000; // в нормализованных единицах
 const SMALL_MARKERS_BELOW = 60; // % зума, ниже которого маркеры уменьшаются
@@ -163,7 +166,8 @@ export function MapCanvas() {
 
   const mobile = useMediaQuery(MOBILE_QUERY);
   const live = useEditorStore((st) => st.liveMode);
-  const insets = !mobile ? NO_INSETS : live ? MOBILE_LIVE_INSETS : MOBILE_INSETS;
+  const low = useMediaQuery(LOW_QUERY);
+  const insets = !mobile ? NO_INSETS : low ? (live ? LOW_LIVE_INSETS : LOW_INSETS) : live ? MOBILE_LIVE_INSETS : MOBILE_INSETS;
   const padding = FIT_PADDING[mobile ? 'mobile' : live ? 'live' : 'desktop'];
   const { ui: font } = useCanvasFonts();
   const view = useMemo(() => ({ ...size, insets }), [size, insets]);
@@ -229,7 +233,8 @@ export function MapCanvas() {
     return shownPois[pickLabel(p, targets, radius)]?.poi;
   };
 
-  // Вход в Live и выход: область карты меняет размер — вписываем карту заново (приближенная сохраняет зум и центр).
+  // Вход в Live, поворот телефона, размер окна: область карты меняется — вписываем карту заново (приближенная сохраняет центр и зум:
+  // в Live — в процентах, при смене размера — видимый масштаб).
   // Перелёт камеры — без prefers-reduced-motion. Палец, мышь или колесо сразу его прерывают.
   const flightRef = useRef(0);
   const flightToRef = useRef<Camera | null>(null); // цель текущего перелёта; null — карта стоит
@@ -273,17 +278,15 @@ export function MapCanvas() {
   useLayoutEffect(() => {
     const prev = laidOutRef.current;
     const el = containerRef.current;
-    if (prev.live === live || !el) {
-      laidOutRef.current = { size: view, fit, live };
-      return;
-    }
+    if (!el) return;
     // ResizeObserver сообщит новый размер позже — измеряем сразу, чтобы вписать карту без промежуточного кадра
+    const next = { width: el.clientWidth, height: el.clientHeight, insets };
+    if (prev.live === live && prev.size.width === next.width && prev.size.height === next.height && prev.size.insets === insets) return;
     const flightTo = flightToRef.current;
     stopFlight();
-    const next = { width: el.clientWidth, height: el.clientHeight, insets };
     const nextFit = fitCamera(next, MAP_SIZE, padding);
     setSize({ width: next.width, height: next.height });
-    setCam((c) => c && refitCamera(c, prev, { size: next, fit: nextFit }, flightTo));
+    setCam((c) => c && refitCamera(c, prev, { size: next, fit: nextFit }, flightTo, prev.live === live));
     laidOutRef.current = { size: next, fit: nextFit, live };
   }, [view, fit, live, insets, padding, stopFlight]);
 

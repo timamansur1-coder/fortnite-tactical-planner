@@ -20,6 +20,11 @@
 .iconWrap { position: relative; display: inline-flex; }
 .dot { position: absolute; top: -2px; right: -4px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
 
-@media (max-width: 900px) {
+@media (max-width: 900px), (max-height: 540px) and (orientation: landscape) {
   .nav { display: flex; }
+}
+
+/* низкий экран (телефон на боку) */
+@media (max-height: 540px) and (orientation: landscape) {
+  .nav { flex-direction: column; padding: var(--space-1) 0; }
 }

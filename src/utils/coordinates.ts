@@ -18,10 +18,12 @@ export interface Size {
   height: number;
 }
 
-/** Полосы сверху и снизу, занятые кнопками поверх карты (px): общий план и центр обзора — между ними. */
+/** Полосы по краям, занятые кнопками поверх карты (px): общий план и центр обзора — между ними. */
 export interface Insets {
   top: number;
   bottom: number;
+  left?: number;
+  right?: number;
 }
 
 /** Область карты на экране. */
@@ -31,7 +33,7 @@ export interface Viewport extends Size {
 
 /** Центр свободной от кнопок части области. */
 export function viewCenter({ width, height, insets }: Viewport): Point {
-  return { x: width / 2, y: (height + (insets?.top ?? 0) - (insets?.bottom ?? 0)) / 2 };
+  return { x: (width + (insets?.left ?? 0) - (insets?.right ?? 0)) / 2, y: (height + (insets?.top ?? 0) - (insets?.bottom ?? 0)) / 2 };
 }
 
 /**
@@ -100,7 +102,7 @@ export function zoomAtPoint(cam: Camera, pointer: Point, newScale: number): Came
 /** Камера, вписывающая карту в окно по центру с отступом padding (px). */
 export function fitCamera(viewport: Viewport, mapSize: number, padding = 0): Camera {
   const { width, height, insets } = viewport;
-  const avail = Math.max(1, Math.min(width, height - (insets?.top ?? 0) - (insets?.bottom ?? 0)) - padding * 2);
+  const avail = Math.max(1, Math.min(width - (insets?.left ?? 0) - (insets?.right ?? 0), height - (insets?.top ?? 0) - (insets?.bottom ?? 0)) - padding * 2);
   return focusCamera({ x: mapSize / 2, y: mapSize / 2 }, viewport, avail / mapSize);
 }
 
@@ -161,11 +163,13 @@ export interface View {
   fit: Camera;
 }
 
-/** Камера после смены размера области: общий план вписывается заново, приближенная карта сохраняет зум (в % от «вписать») и центр обзора. Во время перелёта (flightTo — его цель) — сразу вид на цель. */
-export function refitCamera(current: Camera, from: View, to: View, flightTo: Camera | null = null): Camera {
+/** Камера после смены размера области: общий план вписывается заново, приближенная карта сохраняет зум (в % от «вписать») и центр обзора. Во время перелёта (flightTo — его цель) — сразу вид на цель.
+ * keepScale — вместо процента сохраняется видимый масштаб (поворот экрана, размер окна). */
+export function refitCamera(current: Camera, from: View, to: View, flightTo: Camera | null = null, keepScale = false): Camera {
   const cam = flightTo ?? current;
   const zoom = cam.scale / from.fit.scale;
   if (zoom < 1.001) return to.fit; // допуск на погрешность дробей
-  const center = screenToCanvas(viewCenter(from.size), cam);
-  return focusCamera(center, to.size, zoom * to.fit.scale);
+  const scale = keepScale ? cam.scale : zoom * to.fit.scale;
+  if (scale < to.fit.scale) return to.fit; // на новом экране карта помещается целиком
+  return focusCamera(screenToCanvas(viewCenter(from.size), cam), to.size, scale);
 }
