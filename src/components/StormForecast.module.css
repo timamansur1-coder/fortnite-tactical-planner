@@ -12,7 +12,10 @@
 .body ul { display: flex; flex-wrap: wrap; gap: 2px var(--space-3); margin: 0; padding: 0; list-style: none; }
 .body li { display: flex; align-items: center; gap: var(--space-2); }
 .swatch { flex: none; }
-button.toggle[aria-pressed='true'] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+/* :active в списке — чтобы перебить серый фон кнопок панели и Live при наведении и нажатии */
+button.toggle[aria-pressed='true'],
+button.toggle[aria-pressed='true']:active:not(:disabled) { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+@media (hover: hover) { button.toggle[aria-pressed='true']:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, white); } }
 .body p.warn,
 .approx { color: var(--warn); }
 .approx { margin: 0; padding: 0 var(--space-2) var(--space-1); line-height: 1.3; }
