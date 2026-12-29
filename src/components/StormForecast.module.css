@@ -1,6 +1,9 @@
-/* Легенда прогноза: на компьютере — слева внизу, в Live — сверху по центру */
+/* Легенда прогноза: на компьютере — слева внизу, в Live — в левом поле под кнопками лута, мимо карты */
 .card { position: absolute; z-index: 4; left: var(--space-2); bottom: var(--space-2); flex-direction: column; gap: 0; width: 260px; max-height: calc(100% - 2 * var(--space-2)); overflow-y: auto; font-size: var(--text-s); }
-.card.live { left: 50%; bottom: auto; top: var(--space-2); translate: -50%; }
+/* 240px — высота «стратегия + лут», 140px — панель плана снизу */
+@media (min-width: 901px) and (min-height: 541px) {
+  .card.live { left: var(--space-4); bottom: auto; top: 240px; width: 256px; max-height: calc(100% - 240px - 140px); }
+}
 .head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); }
 .head .title { flex: 1; min-width: 0; white-space: normal; text-align: left; justify-content: flex-start; gap: var(--space-1); min-height: var(--control); padding: 0 var(--space-2); font-weight: 600; }
 .head .close { min-width: var(--control); min-height: var(--control); padding: 0; }
