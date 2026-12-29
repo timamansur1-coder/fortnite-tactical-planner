@@ -1,20 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { hitRadiusPx, objectLod, spriteKind } from './gameObjectSprites';
+import { LOOT_ICON_ZOOM } from '../domain/lootVisibility';
+import { DOT_SHAPE, hitRadiusPx, objectLod, spriteKind } from './gameObjectSprites';
 
 describe('objectLod', () => {
-  it('точки 5–7 px на общем плане', () => {
-    for (const z of [50, 100, 119]) {
+  it('до порога — маленькие точки, с порога — значки', () => {
+    for (const z of [50, 100, 250, LOOT_ICON_ZOOM - 1]) {
       const l = objectLod(z);
       expect(l.sprite).toBe(false);
-      expect(l.size).toBeGreaterThanOrEqual(5);
-      expect(l.size).toBeLessThanOrEqual(7);
+      expect(l.size).toBeGreaterThanOrEqual(6);
+      expect(l.size).toBeLessThanOrEqual(9);
     }
+    expect(objectLod(LOOT_ICON_ZOOM)).toEqual({ sprite: true, size: 16 });
+    expect(objectLod(1600).size).toBe(20);
   });
-  it('спрайты 14–18 px на 120–220% и 20–24 px дальше', () => {
-    expect(objectLod(120)).toEqual({ sprite: true, size: 14 });
-    expect(objectLod(220).size).toBe(18);
-    expect(objectLod(221).size).toBeGreaterThanOrEqual(20);
-    expect(objectLod(1600).size).toBe(24);
+  it('у каждого вида своя форма точки', () => {
+    const forms = Object.values(DOT_SHAPE).map((s) => JSON.stringify(s));
+    expect(new Set(forms).size).toBe(forms.length);
   });
   it('зона попадания не меньше 8 px и больше маркера', () => {
     expect(hitRadiusPx(5)).toBe(8);

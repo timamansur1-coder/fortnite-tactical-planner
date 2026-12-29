@@ -37,3 +37,9 @@ export function activeFocus(snap: StageSnapshot, sel: TacticalSelection | null):
   const note = snap.annotations[0];
   return note ? { center: note.position } : null;
 }
+
+/** Space без круга (точка, маршрут): 250% от «вписать в экран». */
+export const SPOT_FOCUS_ZOOM = 2.5;
+
+/** Переход к локации, раз от «вписать в экран». Не меньше LOOT_ICON_ZOOM: после перехода лут — значками. */
+export const POI_FOCUS_ZOOM = { desktop: 8, mobile: 9 }; // на телефоне значки теснее

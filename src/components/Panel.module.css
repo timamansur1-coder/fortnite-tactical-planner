@@ -1,48 +1,60 @@
-/* Общие стили панелей. */
-.panel {
-  background: var(--panel);
-  border-color: var(--border);
-  border-style: solid;
-  border-width: 0;
-  overflow: auto;
-}
-.title {
-  margin: 0;
-  padding: 10px 12px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-  border-bottom: 1px solid var(--border);
-}
-.section { padding: 10px 12px; border-bottom: 1px solid var(--border); }
-.label { display: block; margin-bottom: 6px; color: var(--text-muted); font-size: 12px; }
+/* Общие стили панелей: карточка без рамок, части разделены отступами. */
+.panel { background: var(--surface); border-radius: var(--radius-m); overflow: auto; scrollbar-width: thin; scrollbar-color: var(--pressed) transparent; }
+.title { margin: 0; padding: var(--space-3) var(--space-4) var(--space-1); font-size: var(--text-l); font-weight: 600; line-height: 1.25; }
+.section { padding: var(--space-3) var(--space-4); }
+.label { display: block; margin-bottom: var(--space-2); color: var(--text-2); font-size: var(--text-s); }
 .button {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
-  background: transparent;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--control);
+  padding: 0 var(--space-3);
+  background: var(--raised);
+  border: 0;
+  border-radius: var(--radius-s);
+  font-weight: 500;
   cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color var(--speed-press), color var(--speed-press), transform var(--speed-press) var(--ease-out);
 }
-.button:hover:not(:disabled) { background: var(--panel-hover); }
-.button:disabled { opacity: 0.45; cursor: not-allowed; }
-.active { border-color: var(--accent); background: var(--accent-dim); color: var(--text); }
+.button > svg { flex: none; }
+.button:active:not(:disabled) { background: var(--pressed); transform: scale(0.97); }
+.button:disabled { opacity: 0.4; cursor: not-allowed; }
+.active,
+.active:active:not(:disabled) { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+/* выбранное, но спокойное: режим, фильтр, обычный «Выбор» */
+.rest { background: var(--pressed); }
+@media (hover: hover) {
+  .button:hover:not(:disabled, .active) { background: var(--pressed); }
+  .active:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, white); }
+}
+/* переключатель «одно из нескольких» */
+.segments { display: flex; gap: 2px; padding: 2px; background: var(--bg); border-radius: var(--radius-s); }
+.segments > .button { min-height: calc(var(--control) - 4px); border-radius: 6px; }
+.segments > .button:not(.rest) { background: transparent; color: var(--text-2); }
+@media (hover: hover) { .segments > .button:hover:not(.rest) { color: var(--text); } }
+
 .input, .select {
+  min-height: var(--control);
+  padding: 0 var(--space-3);
   background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--radius-s);
 }
-.input:focus, .select:focus { border-color: var(--accent); outline: none; }
+.select { padding-right: var(--space-1); }
+textarea.input { padding-block: var(--space-2); }
+.input::placeholder { color: var(--text-2); opacity: 1; }
+.input:focus-visible, .select:focus-visible { outline-offset: 0; }
 
 /* Телефон: крупнее цели касания и 16px в полях (иначе iOS приближает страницу при фокусе) */
 @media (max-width: 900px) {
-  .button { min-height: 38px; }
-  .input, .select { min-height: 38px; font-size: 16px; }
-  textarea.input { font-size: 15px; }
-  .section { padding: 12px 14px; }
+  .panel { border-radius: 0; }
+  .button, .input, .select { min-height: var(--tap); }
+  .input, .select { font-size: var(--text-l); }
+  .segments > .button { min-height: calc(var(--tap) - 4px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .button { transition: none; }
+  .button:active:not(:disabled) { transform: none; }
 }

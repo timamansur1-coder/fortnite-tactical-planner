@@ -1,6 +1,7 @@
 import { Bus, Check, Circle, CloudLightning, MousePointer2, Spline, Trash2, Type, Undo2, X } from 'lucide-react';
 import type { EditorTool } from '../types';
 import s from './MapQuickBar.module.css';
+import l from '../styles/ui.module.css';
 import { useEditorStore } from '../store/useEditorStore';
 import { TOOLS } from '../domain/constants';
 
@@ -16,7 +17,7 @@ const TOOL_ICONS: Record<EditorTool, typeof Circle> = {
 /**
  * Кнопки поверх карты.
  * - Панель черновика (маршрут / автобус): на любом экране — завершить и отменить без клавиатуры.
- * - Быстрые инструменты и «Удалить выделенное»: только на телефоне (на десктопе это в Properties и клавишах).
+ * - Быстрые инструменты (не в Live) и «Удалить выделенное»: только на телефоне (на десктопе это в Properties и клавишах).
  */
 export function MapQuickBar({ minGap }: { minGap: number }) {
   const tool = useEditorStore((st) => st.activeTool);
@@ -27,6 +28,8 @@ export function MapQuickBar({ minGap }: { minGap: number }) {
   const authoring = useEditorStore((st) => st.authoringMode);
   const live = useEditorStore((st) => st.liveMode);
 
+  const draftClass = `${l.group} ${s.draft} ${live ? s.draftLive : ''}`;
+
   const finish = () => {
     const ed = useEditorStore.getState();
     const id = ed.finishRoute(minGap);
@@ -36,12 +39,12 @@ export function MapQuickBar({ minGap }: { minGap: number }) {
   return (
     <>
       {!authoring && !live && (
-        <div className={s.rail} role="toolbar" aria-label="Инструменты" data-map-overlay>
+        <div className={`${l.group} ${s.rail}`} role="toolbar" aria-label="Инструменты" data-map-overlay>
           {TOOLS.map((t) => {
             const Icon = TOOL_ICONS[t.id];
             const on = tool === t.id;
             return (
-              <button key={t.id} className={`${s.btn} ${on ? s.on : ''}`} aria-pressed={on} aria-label={t.label} title={t.label} onClick={() => setTool(on && t.id !== 'select' ? 'select' : t.id)}>
+              <button key={t.id} className={`${l.btn} ${!on ? '' : t.id === 'select' ? l.rest : l.on}`} aria-pressed={on} aria-label={t.label} title={t.label} onClick={() => setTool(on && t.id !== 'select' ? 'select' : t.id)}>
                 <Icon size={18} aria-hidden />
               </button>
             );
@@ -50,38 +53,38 @@ export function MapQuickBar({ minGap }: { minGap: number }) {
       )}
 
       {routeDraft && (
-        <div className={s.draft} role="group" aria-label="Черновик маршрута" data-map-overlay>
+        <div className={draftClass} role="group" aria-label="Черновик маршрута" data-map-overlay>
           <span className={s.draftText}>
             Маршрут · <span className="mono">{routeDraft.length}</span> {pointsWord(routeDraft.length)}
           </span>
-          <button className={s.pill} disabled={routeDraft.length === 0} onClick={() => useEditorStore.setState({ routeDraft: routeDraft.length > 1 ? routeDraft.slice(0, -1) : null })} title="Убрать последнюю точку">
+          <button className={`${l.btn} ${s.pill}`} disabled={routeDraft.length === 0} onClick={() => useEditorStore.setState({ routeDraft: routeDraft.length > 1 ? routeDraft.slice(0, -1) : null })} title="Убрать последнюю точку">
             <Undo2 size={15} aria-hidden /> <span className={s.pillLabel}>Точка</span>
           </button>
-          <button className={`${s.pill} ${s.primary}`} disabled={routeDraft.length < 2} onClick={finish} title="Завершить маршрут (Enter)">
+          <button className={`${l.btn} ${l.on}`} disabled={routeDraft.length < 2} onClick={finish} title="Завершить маршрут (Enter)">
             <Check size={15} aria-hidden /> Готово
           </button>
-          <button className={s.pill} onClick={() => useEditorStore.getState().cancelRoute()} title="Отменить (Esc)" aria-label="Отменить маршрут">
+          <button className={`${l.btn} ${s.pill}`} onClick={() => useEditorStore.getState().cancelRoute()} title="Отменить (Esc)" aria-label="Отменить маршрут">
             <X size={15} aria-hidden />
           </button>
         </div>
       )}
 
       {busDraft && !routeDraft && (
-        <div className={s.draft} role="group" aria-label="Черновик пути автобуса" data-map-overlay>
+        <div className={draftClass} role="group" aria-label="Черновик пути автобуса" data-map-overlay>
           <span className={s.draftText}>Автобус: поставьте конечную точку</span>
-          <button className={s.pill} onClick={() => useEditorStore.setState({ busDraft: null })} aria-label="Отменить путь автобуса" title="Отменить (Esc)">
+          <button className={`${l.btn} ${s.pill}`} onClick={() => useEditorStore.setState({ busDraft: null })} aria-label="Отменить путь автобуса" title="Отменить (Esc)">
             <X size={15} aria-hidden />
           </button>
         </div>
       )}
 
-      {selection && !routeDraft && !busDraft && !authoring && !live && (
-        <div className={`${s.draft} ${s.mobileOnly}`} role="group" aria-label="Выделенный элемент" data-map-overlay>
+      {selection && !routeDraft && !busDraft && !authoring && (
+        <div className={`${draftClass} ${s.mobileOnly}`} role="group" aria-label="Выделенный элемент" data-map-overlay>
           <span className={s.draftText}>Выбрано: {KIND_LABEL[selection.kind] ?? selection.kind}</span>
-          <button className={`${s.pill} ${s.danger}`} onClick={() => useEditorStore.getState().deleteSelection()}>
+          <button className={`${l.btn} ${s.pill} ${s.danger}`} onClick={() => useEditorStore.getState().deleteSelection()}>
             <Trash2 size={15} aria-hidden /> {selection.kind === 'player' ? 'Снять' : 'Удалить'}
           </button>
-          <button className={s.pill} onClick={() => useEditorStore.getState().select(null)} aria-label="Снять выделение">
+          <button className={`${l.btn} ${s.pill}`} onClick={() => useEditorStore.getState().select(null)} aria-label="Снять выделение">
             <X size={15} aria-hidden />
           </button>
         </div>

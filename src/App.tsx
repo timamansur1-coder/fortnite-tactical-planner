@@ -71,7 +71,7 @@ export function App() {
       {!live && sheetSlot('props', 'Свойства', <PropertiesPanel />)}
       {live ? <LiveBar /> : <Timeline />}
       {sheet && <div className={s.backdrop} onClick={() => setSheet(null)} aria-hidden />}
-      <MobileNav sheet={sheet} onSheet={setSheet} />
+      {!live && <MobileNav sheet={sheet} onSheet={setSheet} />}
     </div>
   );
 }

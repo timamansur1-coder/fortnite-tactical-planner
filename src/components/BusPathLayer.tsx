@@ -1,14 +1,13 @@
-import { Arrow, Circle, Group, Label, Layer, Line, Tag, Text } from 'react-konva';
+import { Arrow, Circle, Group, Label, Line, Tag, Text } from 'react-konva';
 import type Konva from 'konva';
 import type { BusPath, NormalizedPoint } from '../types';
 import { MAP_SIZE } from '../config/mapConfig';
 import { canvasToNormalized, normalizedToCanvas } from '../utils/coordinates';
+import { useCanvasFonts } from '../hooks/useCanvasFonts';
 import { busArrows, busCorridor, busDirection } from '../domain/busPath';
 
 const BUS_COLOR = '#FACC15';
 const OUTLINE = '#0D1117';
-const ACCENT = '#3B82F6';
-const MONO = 'Consolas, monospace';
 
 interface Props {
   path: BusPath | null;
@@ -21,6 +20,8 @@ interface Props {
   /** Инструмент Select: линию можно выделить, выделенную — править ручками. */
   interactive: boolean;
   selected: boolean;
+  /** Цвет выделения. */
+  accent: string;
   canDrag: () => boolean;
   onSelect: () => void;
   onMove: (which: 'start' | 'end', p: NormalizedPoint) => void;
@@ -33,7 +34,8 @@ const flat = (pts: NormalizedPoint[]) => pts.flatMap((p) => {
 });
 
 /** Путь боевого автобуса: коридор планирования, пунктирная линия, стрелки направления, метки старта/финиша. Свой Layer — мышь ловит только он. */
-export function BusPathLayer({ path, draft, cursor, px, busTool, interactive, selected, canDrag, onSelect, onMove }: Props) {
+export function BusPathLayer({ path, draft, cursor, px, busTool, interactive, selected, accent, canDrag, onSelect, onMove }: Props) {
+  const { mono } = useCanvasFonts();
   const handles = path !== null && (busTool || (interactive && selected));
   const dir = path && busDirection(path);
 
@@ -46,7 +48,7 @@ export function BusPathLayer({ path, draft, cursor, px, busTool, interactive, se
         y={c.y}
         radius={8 * px}
         fill="#FFFFFF"
-        stroke={ACCENT}
+        stroke={accent}
         strokeWidth={3 * px}
         hitStrokeWidth={10 * px}
         draggable
@@ -74,13 +76,13 @@ export function BusPathLayer({ path, draft, cursor, px, busTool, interactive, se
     return (
       <Label x={c.x} y={c.y - 14 * px} listening={false}>
         <Tag fill="rgba(13,17,23,0.92)" stroke={BUS_COLOR} strokeWidth={1.5 * px} cornerRadius={4 * px} pointerDirection="down" pointerWidth={8 * px} pointerHeight={5 * px} />
-        <Text text={text} padding={4 * px} fontSize={12 * px} fontStyle="bold" fontFamily={MONO} fill={BUS_COLOR} />
+        <Text text={text} padding={4 * px} fontSize={12 * px} fontStyle="bold" fontFamily={mono} fill={BUS_COLOR} />
       </Label>
     );
   };
 
   return (
-    <Layer listening={busTool || interactive}>
+    <Group listening={busTool || interactive}>
       {path && (
         <>
           {path.showCorridor && (
@@ -88,7 +90,7 @@ export function BusPathLayer({ path, draft, cursor, px, busTool, interactive, se
           )}
           {/* тёмная подложка: жёлтый пунктир читается и на снегу, и на воде */}
           <Line points={flat([path.start, path.end])} stroke={OUTLINE} strokeWidth={7 * px} opacity={0.55} lineCap="round" listening={false} />
-          {selected && <Line points={flat([path.start, path.end])} stroke={ACCENT} strokeWidth={10 * px} opacity={0.5} lineCap="round" listening={false} />}
+          {selected && <Line points={flat([path.start, path.end])} stroke={accent} strokeWidth={10 * px} opacity={0.5} lineCap="round" listening={false} />}
           <Line
             points={flat([path.start, path.end])}
             stroke={BUS_COLOR}
@@ -137,6 +139,6 @@ export function BusPathLayer({ path, draft, cursor, px, busTool, interactive, se
           <Circle {...toCanvas(draft)} radius={6 * px} fill={BUS_COLOR} stroke={OUTLINE} strokeWidth={2 * px} listening={false} />
         </>
       )}
-    </Layer>
+    </Group>
   );
 }

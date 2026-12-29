@@ -4,9 +4,9 @@ import type {
   ControlZone,
   EditorTool,
   GameMode,
-  LayerId,
   LayerVisibility,
   LineStyle,
+  LootModes,
   MapAnnotation,
   MapObjectType,
   NormalizedPoint,
@@ -23,8 +23,10 @@ import { createEmptyStrategy, resizePlayers } from '../domain/strategy';
 import * as edit from '../domain/stageEdit';
 import * as timeline from '../domain/timeline';
 import { DEFAULT_ZONE_RADIUS, STORM_COLORS, STORM_LABELS } from '../domain/constants';
+import { nextLootMode, parseLootModes } from '../domain/lootVisibility';
 import { stormRadiusFor } from './useStormPhasesStore';
 import { emptyHistory, record, redo as redoHistory, undo as undoHistory, type History } from '../domain/history';
+import { newId } from '../utils/newId';
 
 export interface RouteSettings {
   /** null — командный маршрут. */
@@ -47,6 +49,24 @@ export interface StormSettings {
 
 const DEFAULT_ZONE_COLOR = '#A855F7';
 
+const LOOT_MODES_KEY = 'ftp:loot-modes';
+
+// localStorage, а не IndexedDB: читается синхронно, до первого кадра карты. Недоступно — работаем без сохранения.
+function loadLootModes(): LootModes {
+  try {
+    return parseLootModes(localStorage.getItem(LOOT_MODES_KEY));
+  } catch {
+    return parseLootModes(null);
+  }
+}
+function saveLootModes(modes: LootModes): void {
+  try {
+    localStorage.setItem(LOOT_MODES_KEY, JSON.stringify(modes));
+  } catch {
+    // выбор действует до закрытия вкладки
+  }
+}
+
 /** Шаг истории: стратегия и этап, на котором была правка (undo/redo переключают на него). */
 export interface HistoryEntry {
   strategy: Strategy;
@@ -58,6 +78,8 @@ interface EditorState {
   activeStage: StageId;
   activeTool: EditorTool;
   layers: LayerVisibility;
+  /** Показ объектов карты по типам; переживает перезагрузку. */
+  lootModes: LootModes;
   authoringMode: boolean;
   /** Live Match Mode: свёрнутые панели, крупные кнопки этапов и инструментов — для игры на втором мониторе/планшете. */
   liveMode: boolean;
@@ -91,7 +113,9 @@ interface EditorState {
   updatePlayer: (id: string, patch: Partial<Omit<Player, 'id'>>) => void;
   setActiveStage: (stage: StageId) => void;
   setActiveTool: (tool: EditorTool) => void;
-  toggleLayer: (layer: LayerId) => void;
+  toggleLayer: (layer: keyof LayerVisibility) => void;
+  /** авто → всегда → скрыт → авто. */
+  cycleLootMode: (type: MapObjectType) => void;
   setAuthoringMode: (on: boolean) => void;
   setAuthoringType: (type: MapObjectType) => void;
   selectObject: (id: string | null) => void;
@@ -169,12 +193,6 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
   activeTool: 'select',
   layers: {
     poi: true,
-    chest: true,
-    ammo_box: true,
-    floor_loot: true,
-    npc: true,
-    vending_machine: true,
-    vehicle: true,
     zones: true,
     storm: true,
     bus: true,
@@ -182,6 +200,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     annotations: true,
     transitions: true,
   },
+  lootModes: loadLootModes(),
   authoringMode: false,
   liveMode: false,
   setLiveMode: (liveMode) => set(liveMode ? { liveMode, authoringMode: false, selectedObjectId: null } : { liveMode }),
@@ -248,6 +267,11 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
   setActiveStage: (activeStage) => set({ activeStage, selection: null, routeDraft: null, busDraft: null }),
   setActiveTool: (activeTool) => set({ activeTool, selection: null, routeDraft: null, busDraft: null }),
   toggleLayer: (layer) => set((st) => ({ layers: { ...st.layers, [layer]: !st.layers[layer] } })),
+  cycleLootMode: (type) => {
+    const lootModes = { ...get().lootModes, [type]: nextLootMode(get().lootModes[type]) };
+    set({ lootModes });
+    saveLootModes(lootModes);
+  },
   // Разметка и тактика не пересекаются: вход в разметку снимает тактическое выделение, выход — выделение объекта.
   setAuthoringMode: (authoringMode) =>
     set(authoringMode ? { authoringMode, selection: null, routeDraft: null, busDraft: null } : { authoringMode, selectedObjectId: null }),
@@ -281,7 +305,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     })),
   copyWholePhaseFromPrevious: () =>
     set((st) => ({
-      ...commit(st, timeline.copyWholePhaseFromPrevious(st.strategy, st.activeStage, () => crypto.randomUUID())),
+      ...commit(st, timeline.copyWholePhaseFromPrevious(st.strategy, st.activeStage, newId)),
       selection: null,
       routeDraft: null,
     })),
@@ -293,7 +317,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       set({ routeDraft: null });
       return null;
     }
-    const route: Route = { id: crypto.randomUUID(), points, smooth: false, ...st.routeSettings };
+    const route: Route = { id: newId(), points, smooth: false, ...st.routeSettings };
     set({ ...commit(st, edit.addRoute(st.strategy, st.activeStage, route)), routeDraft: null });
     return route.id;
   },
@@ -307,7 +331,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     const st = get();
     const { phase, label, color } = st.stormSettings;
     const radius = stormRadiusFor(phase) ?? DEFAULT_ZONE_RADIUS;
-    const circle: StormCircle = { id: crypto.randomUUID(), center, radius, phase, label, color };
+    const circle: StormCircle = { id: newId(), center, radius, phase, label, color };
     set(commit(st, edit.addStorm(st.strategy, st.activeStage, circle)));
     return circle.id;
   },
@@ -316,7 +340,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
   addZone: (center, radius) => {
     const st = get();
     const zone: ControlZone = {
-      id: crypto.randomUUID(),
+      id: newId(),
       center,
       radius,
       label: '',
@@ -329,7 +353,7 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
   updateZone: (id, patch) => set((st) => commit(st, edit.updateZone(st.strategy, st.activeStage, id, patch), `zone:${id}:${Object.keys(patch).join()}`)),
   addAnnotation: (position) => {
     const st = get();
-    const note: MapAnnotation = { id: crypto.randomUUID(), position, text: '', category: st.annotationCategory };
+    const note: MapAnnotation = { id: newId(), position, text: '', category: st.annotationCategory };
     set(commit(st, edit.addAnnotation(st.strategy, st.activeStage, note)));
     return note.id;
   },

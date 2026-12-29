@@ -5,6 +5,7 @@ import { MAP_ID } from '../config/mapConfig';
 import { clampNormalized } from '../utils/coordinates';
 import { createMockSamples, validateObjectList } from '../domain/mapObjects';
 import { hasRealObjects, parseDataset, parseDatasetMeta, shouldApplyDataset } from '../domain/objectsDataset';
+import { newId } from '../utils/newId';
 
 interface MapObjectsState {
   mapId: string;
@@ -34,7 +35,7 @@ export const useMapObjectsStore = create<MapObjectsState>()((set) => ({
   addObject: (type, position) => {
     const now = Date.now();
     const obj: MapObject = {
-      id: crypto.randomUUID(),
+      id: newId(),
       type,
       position: clampNormalized(position),
       source: 'user',

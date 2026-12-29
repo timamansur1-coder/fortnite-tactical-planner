@@ -9,6 +9,8 @@ import { useMapPois } from '../hooks/useMapData';
 import { useMapObjectsStore } from '../store/useMapObjectsStore';
 import { isDatasetStale } from '../domain/objectsDataset';
 import { spriteUrl, type SpriteKind } from './gameObjectSprites';
+import { isLootLayer } from '../domain/lootVisibility';
+import { LOOT_MODE_VIEW } from './LootBar';
 
 /** Иконки легенды — те же спрайты, что на карте. */
 const LEGEND: Partial<Record<string, SpriteKind[]>> = {
@@ -20,7 +22,7 @@ const LEGEND: Partial<Record<string, SpriteKind[]>> = {
   npc: ['npc'],
 };
 
-/** Поиск локации: выбор из списка центрирует камеру на ней с приближением 250%. */
+/** Поиск локации: выбор из списка центрирует камеру на ней с приближением. */
 function PoiSearch() {
   const { pois } = useMapPois();
   const focusOn = useEditorStore((st) => st.focusOn);
@@ -106,6 +108,8 @@ const LAST_OBJECT_LAYER = 'vehicle';
 export function LayersPanel() {
   const layers = useEditorStore((st) => st.layers);
   const toggleLayer = useEditorStore((st) => st.toggleLayer);
+  const lootModes = useEditorStore((st) => st.lootModes);
+  const cycleLootMode = useEditorStore((st) => st.cycleLootMode);
   const authoringMode = useEditorStore((st) => st.authoringMode);
   const setAuthoringMode = useEditorStore((st) => st.setAuthoringMode);
 
@@ -114,12 +118,23 @@ export function LayersPanel() {
       <h2 className={p.title}>Layers</h2>
       <ul className={s.list}>
         {LAYERS.map((l) => {
-          const on = layers[l.id];
+          // объекты карты: три режима, те же, что у кнопок на карте; остальные слои — вкл/выкл
+          const id = l.id;
+          const loot = isLootLayer(id) ? LOOT_MODE_VIEW[lootModes[id]] : null;
+          const on = isLootLayer(id) ? lootModes[id] !== 'hidden' : layers[id];
+          const Icon = loot?.Icon ?? (on ? Eye : EyeOff);
           return (
             <li key={l.id}>
-              <button className={s.row} aria-pressed={on} onClick={() => toggleLayer(l.id)}>
-                {on ? <Eye size={14} aria-hidden /> : <EyeOff size={14} aria-hidden />}
+              <button
+                className={s.row}
+                aria-pressed={loot ? undefined : on}
+                aria-label={loot ? `${l.label}: ${loot.hint}` : undefined}
+                title={loot?.hint}
+                onClick={() => (isLootLayer(id) ? cycleLootMode(id) : toggleLayer(id))}
+              >
+                <Icon size={14} aria-hidden />
                 <span className={on ? '' : s.off}>{l.label}</span>
+                {loot && <span className={s.mode}>{loot.label}</span>}
                 {LEGEND[l.id]?.map((k) => <img key={k} className={`${s.icon} ${on ? '' : s.off}`} src={spriteUrl(k)} width={18} height={18} alt="" />)}
               </button>
               {l.id === 'poi' && <PoiSearch />}

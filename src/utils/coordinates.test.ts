@@ -5,8 +5,11 @@ import {
   clampNormalized,
   clampScale,
   fitCamera,
+  focusCamera,
+  interpolateCamera,
   isInsideMap,
   normalizedToCanvas,
+  refitCamera,
   screenToCanvas,
   worldToNormalized,
   zoomAtPoint,
@@ -102,11 +105,35 @@ describe('fitCamera', () => {
     expect(cam.scale).toBe(0.25);
     expect(cam).toEqual({ scale: 0.25, x: 250, y: 50 });
   });
+  it('оставляет место кнопкам: карта вписана и отцентрирована между полосами', () => {
+    const cam = fitCamera({ width: 390, height: 500, insets: { top: 60, bottom: 80 } }, 2000, 10);
+    expect(cam.scale * 2000).toBeCloseTo(340); // 500 − 60 − 80 − 2·10
+    expect(cam.y).toBeCloseTo(70);
+    expect(cam.x).toBeCloseTo(25);
+  });
   it('never returns zero or negative scale for tiny viewports', () => {
     expect(fitCamera({ width: 10, height: 10 }, 2000, 50).scale).toBeGreaterThan(0);
   });
   it('defaults padding to 0', () => {
     expect(fitCamera({ width: 500, height: 500 }, 1000)).toEqual({ scale: 0.5, x: 0, y: 0 });
+  });
+});
+
+describe('interpolateCamera', () => {
+  const a = { scale: 0.2, x: 10, y: 20 };
+  const b = { scale: 1.6, x: -900, y: -400 };
+  it('начинается в a, заканчивается ровно в b, масштаб растёт без скачков', () => {
+    const start = interpolateCamera(a, b, 0);
+    expect(start.x).toBeCloseTo(a.x);
+    expect(start.y).toBeCloseTo(a.y);
+    expect(interpolateCamera(a, b, 1)).toEqual(b);
+    const near = interpolateCamera(a, b, 0.9999);
+    expect(near.x).toBeCloseTo(b.x, 0);
+    expect(near.scale).toBeCloseTo(b.scale, 2);
+    expect(interpolateCamera(a, b, 0.5).scale).toBeCloseTo(Math.sqrt(0.2 * 1.6));
+  });
+  it('без смены масштаба — прямой сдвиг', () => {
+    expect(interpolateCamera(a, { ...a, x: 110 }, 0.5)).toEqual({ scale: 0.2, x: 60, y: 20 });
   });
 });
 
@@ -116,5 +143,43 @@ describe('worldToNormalized', () => {
     const c = { ax: 0, bx: 1, cx: 5000, ay: -1, by: 0, cy: 5000 };
     expect(worldToNormalized({ x: 100, y: 200 }, c)).toEqual({ x: 5200, y: 4900 });
     expect(worldToNormalized({ x: -1e6, y: 1e6 }, c)).toEqual({ x: 10000, y: 10000 });
+  });
+});
+
+describe('refitCamera', () => {
+  const view = (width: number, height: number) => {
+    const size = { width, height };
+    return { size, fit: fitCamera(size, 2048, 24) };
+  };
+  const from = view(940, 726);
+  const to = view(1440, 715);
+
+  it('общий план (в т.ч. сдвинутый) → карта снова вписана по центру', () => {
+    expect(refitCamera(from.fit, from, to)).toEqual(to.fit);
+    expect(refitCamera({ ...from.fit, x: 300 }, from, to)).toEqual(to.fit);
+  });
+
+  it('карта приближена → тот же зум в % и тот же центр обзора', () => {
+    const cam = { scale: from.fit.scale * 3, x: -500, y: -700 };
+    const next = refitCamera(cam, from, to);
+    expect(next.scale / to.fit.scale).toBeCloseTo(3);
+    const a = screenToCanvas({ x: 470, y: 363 }, cam);
+    const b = screenToCanvas({ x: 720, y: 357.5 }, next);
+    expect(b.x).toBeCloseTo(a.x);
+    expect(b.y).toBeCloseTo(a.y);
+  });
+
+  it('смена экрана во время перелёта → вид на цель перелёта, а не на промежуточный кадр', () => {
+    const spot = { x: 600, y: 900 };
+    const near = (v: typeof from) => focusCamera(spot, v.size, v.fit.scale * 8);
+    for (const [a, b] of [[from, to], [to, from]] as const) {
+      // к общему плану
+      expect(refitCamera(interpolateCamera(near(a), a.fit, 0.5), a, b, a.fit)).toEqual(b.fit);
+      // к локации
+      const cam = refitCamera(interpolateCamera(a.fit, near(a), 0.5), a, b, near(a));
+      expect(cam.scale).toBeCloseTo(near(b).scale);
+      expect(cam.x).toBeCloseTo(near(b).x);
+      expect(cam.y).toBeCloseTo(near(b).y);
+    }
   });
 });

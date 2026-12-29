@@ -18,6 +18,22 @@ export interface Size {
   height: number;
 }
 
+/** Полосы сверху и снизу, занятые кнопками поверх карты (px): общий план и центр обзора — между ними. */
+export interface Insets {
+  top: number;
+  bottom: number;
+}
+
+/** Область карты на экране. */
+export interface Viewport extends Size {
+  insets?: Insets;
+}
+
+/** Центр свободной от кнопок части области. */
+export function viewCenter({ width, height, insets }: Viewport): Point {
+  return { x: width / 2, y: (height + (insets?.top ?? 0) - (insets?.bottom ?? 0)) / 2 };
+}
+
 /**
  * Аффинная калибровка мировых координат UE → нормализованная сетка:
  * nx = ax*wx + bx*wy + cx, ny = ay*wx + by*wy + cy.
@@ -82,19 +98,28 @@ export function zoomAtPoint(cam: Camera, pointer: Point, newScale: number): Came
 }
 
 /** Камера, вписывающая карту в окно по центру с отступом padding (px). */
-export function fitCamera(viewport: Size, mapSize: number, padding = 0): Camera {
-  const avail = Math.max(1, Math.min(viewport.width, viewport.height) - padding * 2);
-  const scale = avail / mapSize;
-  return {
-    scale,
-    x: (viewport.width - mapSize * scale) / 2,
-    y: (viewport.height - mapSize * scale) / 2,
-  };
+export function fitCamera(viewport: Viewport, mapSize: number, padding = 0): Camera {
+  const { width, height, insets } = viewport;
+  const avail = Math.max(1, Math.min(width, height - (insets?.top ?? 0) - (insets?.bottom ?? 0)) - padding * 2);
+  return focusCamera({ x: mapSize / 2, y: mapSize / 2 }, viewport, avail / mapSize);
 }
 
-/** Камера с масштабом scale, у которой точка холста p стоит в центре окна (быстрый переход к POI). */
-export function focusCamera(p: Point, viewport: Size, scale: number): Camera {
-  return { scale, x: viewport.width / 2 - p.x * scale, y: viewport.height / 2 - p.y * scale };
+/** Камера с масштабом scale, у которой точка холста p стоит в центре свободной части окна (быстрый переход к POI). */
+export function focusCamera(p: Point, viewport: Viewport, scale: number): Camera {
+  const c = viewCenter(viewport);
+  return { scale, x: c.x - p.x * scale, y: c.y - p.y * scale };
+}
+
+/** Кадр перелёта от a к b, t = 0..1. Масштаб меняется равномерно по ощущению, точка схождения двух видов стоит на месте — без рывка в сторону. */
+export function interpolateCamera(a: Camera, b: Camera, t: number): Camera {
+  if (t >= 1) return b;
+  if (Math.abs(b.scale / a.scale - 1) < 0.01) {
+    const mix = (from: number, to: number) => from + (to - from) * t;
+    return { scale: mix(a.scale, b.scale), x: mix(a.x, b.x), y: mix(a.y, b.y) };
+  }
+  const scale = a.scale * (b.scale / a.scale) ** t;
+  const still = { x: (b.x * a.scale - a.x * b.scale) / (a.scale - b.scale), y: (b.y * a.scale - a.y * b.scale) / (a.scale - b.scale) };
+  return zoomAtPoint(a, still, scale);
 }
 
 /** Мировые координаты UE → сетка без округления и зажима: чтобы увидеть, что точка вне карты. */
@@ -128,4 +153,19 @@ export function cullToRect<T extends { position: NormalizedPoint }>(items: T[], 
   return items.filter(
     (o) => o.position.x >= r.minX && o.position.x <= r.maxX && o.position.y >= r.minY && o.position.y <= r.maxY,
   );
+}
+
+export interface View {
+  size: Viewport;
+  /** Камера «вписать в экран» для этого размера. */
+  fit: Camera;
+}
+
+/** Камера после смены размера области: общий план вписывается заново, приближенная карта сохраняет зум (в % от «вписать») и центр обзора. Во время перелёта (flightTo — его цель) — сразу вид на цель. */
+export function refitCamera(current: Camera, from: View, to: View, flightTo: Camera | null = null): Camera {
+  const cam = flightTo ?? current;
+  const zoom = cam.scale / from.fit.scale;
+  if (zoom < 1.001) return to.fit; // допуск на погрешность дробей
+  const center = screenToCanvas(viewCenter(from.size), cam);
+  return focusCamera(center, to.size, zoom * to.fit.scale);
 }

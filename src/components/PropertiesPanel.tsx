@@ -45,7 +45,7 @@ export function PropertiesPanel() {
             return (
               <button
                 key={t.id}
-                className={`${p.button} ${activeTool === t.id && !authoring ? p.active : ''}`}
+                className={`${p.button} ${activeTool !== t.id || authoring ? '' : t.id === 'select' ? p.rest : p.active}`}
                 aria-pressed={activeTool === t.id && !authoring}
                 disabled={authoring}
                 onClick={() => setActiveTool(t.id)}

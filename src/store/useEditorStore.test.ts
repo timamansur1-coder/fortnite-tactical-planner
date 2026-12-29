@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import type { TacticalSelection } from '../types';
 import { useEditorStore } from './useEditorStore';
 import { createEmptyStrategy } from '../domain/strategy';
 import { COALESCE_MS, HISTORY_LIMIT } from '../domain/history';
@@ -68,5 +69,45 @@ describe('useEditorStore: undo/redo', () => {
     ed().appendRoutePoint({ x: 500, y: 500 });
     const id = ed().finishRoute(0);
     expect(ed().strategy.stages.landing.routes.find((r) => r.id === id)?.playerId).toBeNull();
+  });
+});
+
+describe('useEditorStore: удаление выделенного в Live', () => {
+  const at = { x: 5000, y: 5000 };
+  const add: Record<TacticalSelection['kind'], () => string> = {
+    player: () => {
+      const id = ed().strategy.players[0]!.id;
+      ed().placePlayer(id, at);
+      return id;
+    },
+    route: () => {
+      ed().appendRoutePoint(at);
+      ed().appendRoutePoint({ x: 6000, y: 5000 });
+      return ed().finishRoute(1)!;
+    },
+    zone: () => ed().addZone(at, 300),
+    storm: () => ed().addStorm(at),
+    annotation: () => ed().addAnnotation(at),
+    bus: () => {
+      ed().clickBus(at, 1);
+      ed().clickBus({ x: 8000, y: 5000 }, 1);
+      return 'bus';
+    },
+  };
+
+  it.each(Object.keys(add) as TacticalSelection['kind'][])('%s: удаляется и возвращается отменой', (kind) => {
+    ed().loadStrategy(createEmptyStrategy('duo'));
+    ed().setLiveMode(true);
+    const empty = ed().strategy.stages.landing;
+    const id = add[kind]();
+    const full = ed().strategy.stages.landing;
+    expect(full).not.toEqual(empty);
+    ed().select({ kind, id });
+    ed().deleteSelection();
+    expect(ed().strategy.stages.landing).toEqual(empty);
+    expect(ed().selection).toBeNull();
+    ed().undo();
+    expect(ed().strategy.stages.landing).toEqual(full);
+    ed().setLiveMode(false);
   });
 });

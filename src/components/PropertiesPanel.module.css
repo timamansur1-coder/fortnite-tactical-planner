@@ -1,12 +1,12 @@
-.panel { grid-area: right; border-left-width: 1px; }
-.tools { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.hint { margin: 8px 0 0; font-size: 11px; color: var(--text-muted); }
+.panel { grid-area: right; }
+.tools { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-1); }
+.tools > button { justify-content: flex-start; white-space: nowrap; }
+.hint { margin: var(--space-2) 0 0; font-size: var(--text-s); color: var(--text-2); }
 
 /* Игроки */
-.players { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.playerCard { display: flex; flex-direction: column; gap: 6px; padding-bottom: 8px; border-bottom: 1px dashed var(--border); }
-.playerCard:last-child { border-bottom: 0; padding-bottom: 0; }
-.player { display: grid; grid-template-columns: 24px 1fr 88px; gap: 6px; align-items: center; }
+.players { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-4); }
+.playerCard { display: flex; flex-direction: column; gap: var(--space-2); }
+.player { display: grid; grid-template-columns: 24px 1fr 100px; gap: var(--space-2); align-items: center; }
 .player input { min-width: 0; }
 .slot {
   display: grid;
@@ -14,49 +14,44 @@
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  border: 2px solid var(--bg);
-  color: var(--bg);
+  color: var(--on-accent);
   font-weight: 700;
-  font-size: 12px;
+  font-size: var(--text-s);
 }
-.playerRow { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-.small { padding: 3px 8px; font-size: 12px; white-space: nowrap; }
+.playerRow { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.small { padding: 0 var(--space-2); font-size: var(--text-s); white-space: nowrap; }
 
 /* Палитра */
-.palette { display: flex; flex-wrap: wrap; gap: 4px; }
-.swatch {
-  width: 16px;
-  height: 16px;
-  padding: 0;
-  border: 2px solid var(--bg);
-  border-radius: 3px;
-  cursor: pointer;
-  outline: 1px solid var(--border);
-}
-.swatch[aria-checked='true'] { outline: 2px solid var(--text); outline-offset: 1px; }
+.palette { display: flex; flex-wrap: wrap; gap: 6px; }
+.swatch { width: 14px; height: 14px; padding: 0; border: 0; border-radius: var(--space-1); cursor: pointer; }
+.swatch[aria-checked='true'] { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--text); }
 
 /* Формы свойств и настроек инструмента */
 .form,
-.objectGrid { display: grid; grid-template-columns: 72px 1fr; gap: 6px 8px; align-items: center; margin-bottom: 8px; }
+.objectGrid { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: var(--space-2); align-items: center; margin-bottom: var(--space-2); }
 .form > span,
 .objectGrid > span { margin: 0; }
 .form input,
 .form select,
 .objectGrid input,
 .objectGrid select { min-width: 0; }
-.form input[type='checkbox'] { justify-self: start; accent-color: var(--accent); }
+.form input[type='checkbox'] { justify-self: start; width: 16px; height: 16px; accent-color: var(--accent); }
 .span2 { grid-column: 1 / -1; margin: 0; }
-.actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.radius { display: grid; grid-template-columns: 1fr 64px; gap: 6px; align-items: center; min-width: 0; }
+.check { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control); cursor: pointer; }
+.actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+.radius { display: grid; grid-template-columns: minmax(0, 1fr) 76px; gap: var(--space-2); align-items: center; min-width: 0; }
 .radius input[type='range'] { min-width: 0; accent-color: var(--accent); }
-.mock { color: #f5c542; }
-.notes { width: 100%; resize: vertical; min-height: 96px; font: inherit; line-height: 1.45; }
-.counter { display: block; margin-top: 4px; text-align: right; font-size: 11px; color: var(--text-muted); }
+.radius input[type='number'] { padding: 0 var(--space-2); }
+.mock { color: var(--warn); }
+.notes { width: 100%; resize: vertical; min-height: 96px; line-height: 1.45; }
+.counter { display: block; margin-top: var(--space-1); text-align: right; font-size: var(--text-s); color: var(--text-2); }
 
 @media (max-width: 900px) {
   .tools { grid-template-columns: repeat(3, 1fr); }
-  .player { grid-template-columns: 28px 1fr 104px; }
+  .tools > button { justify-content: center; padding: 0 var(--space-2); }
+  .player { grid-template-columns: 28px 1fr 112px; }
   .swatch { width: 26px; height: 26px; }
-  .palette { gap: 6px; }
+  .palette { gap: var(--space-2); }
   .playerRow { flex-wrap: wrap; }
+  .check { min-height: var(--tap); }
 }

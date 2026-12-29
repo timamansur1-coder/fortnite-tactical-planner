@@ -11,6 +11,7 @@ import {
 import { validateStrategy } from '../domain/strategyIo';
 import { useEditorStore } from './useEditorStore';
 import { idbStorage, type KeyValueStorage } from './useMapObjectsStore';
+import { newId } from '../utils/newId';
 
 export const STRATEGIES_KEY = 'ftp:strategies';
 export const ACTIVE_STRATEGY_KEY = 'ftp:active-strategy-id';
@@ -49,7 +50,7 @@ export const useStrategyLibraryStore = create<StrategyLibraryState>()((set, get)
   create: (name, mode) => get().addAndOpen(createStrategy(name, mode)),
   duplicate: (id) => {
     const s = get().strategies.find((x) => x.id === id);
-    if (s) set((st) => ({ strategies: [...st.strategies, duplicateStrategy(s, () => crypto.randomUUID())] }));
+    if (s) set((st) => ({ strategies: [...st.strategies, duplicateStrategy(s, newId)] }));
   },
   remove: (id) => {
     const st = get();
