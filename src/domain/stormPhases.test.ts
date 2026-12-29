@@ -26,7 +26,7 @@ describe('конвертация радиусов', () => {
     expect(cmToGrid(0, 0.0322391)).toBe(0);
   });
   it('круг на карте не меньше минимального радиуса', () => {
-    const f = { phase: 12, radiusCm: 0, radiusMeters: 0, radiusGrid: 0, waitSec: 0, shrinkSec: 80, damage: 0.1, damagePerSecond: 10 };
+    const f = { phase: 12, radiusCm: 0, radiusMeters: 0, radiusGrid: 0, waitSec: 0, shrinkSec: 80, damage: 0.1, damagePerSecond: 10, shiftMinCm: 10000, shiftMaxCm: 10000 };
     expect(phaseCircleRadius(f)).toBe(20);
     expect(phaseCircleRadius({ ...f, radiusGrid: 645 })).toBe(645);
   });
@@ -38,6 +38,8 @@ describe('buildStormPhases', () => {
     'Default.SafeZone.WaitTime': linear([[0, 0], [1, 120], [2, 90], [10, 0]]),
     'Default.SafeZone.ShrinkTime': linear([[0, 0], [1, 90], [13, 0]]),
     'Default.SafeZone.Damage': constant([[0, 0.01], [6, 0.02], [7, 0.05]]),
+    'Default.SafeZone.ForceDistanceMin': linear([[0, 0], [5, 0], [6, 20000], [7, 10000], [13, 0]]),
+    'Default.SafeZone.ForceDistanceMax': linear([[0, 0], [5, 0], [6, 20000], [7, 15000], [13, 0]]),
   };
   it('12 фаз; фаза 2 — интерполяция, урон ×100', () => {
     const ph = buildStormPhases(rows, 0.03);
@@ -45,9 +47,13 @@ describe('buildStormPhases', () => {
     expect(ph[1]).toMatchObject({ phase: 2, radiusCm: 95000, radiusMeters: 950, radiusGrid: 2850, waitSec: 90 });
     expect(ph[5]).toMatchObject({ damage: 0.02, damagePerSecond: 2 });
     expect(ph[6]).toMatchObject({ damagePerSecond: 5 });
+    expect(ph[4]).toMatchObject({ phase: 5, shiftMinCm: 0, shiftMaxCm: 0 });
+    expect(ph[5]).toMatchObject({ phase: 6, shiftMinCm: 20000, shiftMaxCm: 20000 });
+    expect(ph[6]).toMatchObject({ phase: 7, shiftMinCm: 10000, shiftMaxCm: 15000 });
   });
   it('нет нужной строки — понятная ошибка', () => {
     expect(() => buildStormPhases({}, 0.03)).toThrow(/Default.SafeZone.Radius/);
+    expect(() => buildStormPhases({ ...rows, 'Default.SafeZone.ForceDistanceMin': undefined }, 0.03)).toThrow(/ForceDistanceMin/);
   });
 });
 
@@ -69,6 +75,12 @@ describe('public/data/storm-phases.json', () => {
   });
   it('фаза 1 соревновательного профиля: 1200 м, ожидание 120 с, сужение 90 с', () => {
     expect(findPhase(file.profiles.find((p) => p.id === 'competitive'), 1)).toMatchObject({ radiusMeters: 1200, waitSec: 120, shrinkSec: 90 });
+  });
+  it('сдвиги из игры (44.10): до фазы 5 — ноль, дальше как в таблицах', () => {
+    const shifts = (id: string) => file.profiles.find((p) => p.id === id)!.phases.map((f) => [f.shiftMinCm, f.shiftMaxCm]);
+    const same = (v: number[]) => v.map((n) => [n, n]);
+    expect(shifts('br')).toEqual(same([0, 0, 0, 0, 0, 32500, 20000, 15000, 12000, 10000, 7350, 10000]));
+    expect(shifts('competitive')).toEqual(same([0, 0, 0, 0, 0, 20000, 10000, 7500, 7500, 10000, 7350, 10000]));
   });
   it('мусор отклоняется', () => {
     expect(() => parseStormPhases(null)).toThrow();

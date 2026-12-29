@@ -6,6 +6,7 @@ import { useEditorStore } from '../store/useEditorStore';
 import { ANNOTATION_CATEGORIES, ROUTE_KINDS } from '../domain/constants';
 import { BusControls, LINE_STYLES, RadiusInput, StormColorPicker, StormLabelInput, StormPhaseInfo, StormPresetSelect } from './ToolSettingsSection';
 import { stormRadiusFor } from '../store/useStormPhasesStore';
+import { ForecastToggle } from './StormForecast';
 import { ColorPalette } from './ColorPalette';
 
 const fmt = (n: number) => String(n).padStart(5, '0');
@@ -155,6 +156,7 @@ export function TacticalSelectionSection() {
           <StormColorPicker value={c.color} onChange={(color) => updateStorm(c.id, { color })} />
           <span className={p.label}>Центр</span>
           <span className="mono">{fmt(c.center.x)} / {fmt(c.center.y)}</span>
+          <ForecastToggle className={`${p.button} ${s.span2}`} />
         </div>
         {del}
       </div>

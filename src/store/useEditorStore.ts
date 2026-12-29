@@ -94,6 +94,9 @@ interface EditorState {
   routeSettings: RouteSettings;
   zoneSettings: ZoneSettings;
   stormSettings: StormSettings;
+  /** Показывать прогноз следующей зоны (не сохраняется в стратегию). */
+  forecastOn: boolean;
+  setForecastOn: (on: boolean) => void;
   annotationCategory: AnnotationCategory;
   /** Центр видимой области карты — туда ставится игрок кнопкой «На карту». */
   viewCenter: NormalizedPoint;
@@ -212,6 +215,8 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
   routeSettings: { playerId: null, kind: 'rotation', style: 'solid' },
   zoneSettings: { radius: DEFAULT_ZONE_RADIUS, style: 'dashed' },
   stormSettings: { phase: 1, label: STORM_LABELS[0], color: STORM_COLORS[0] },
+  forecastOn: false,
+  setForecastOn: (forecastOn) => set({ forecastOn }),
   annotationCategory: 'info',
   viewCenter: { x: 5000, y: 5000 },
   history: emptyHistory(),

@@ -30,6 +30,7 @@ import { LOW_QUERY, MOBILE_QUERY, useMediaQuery } from '../hooks/useMediaQuery';
 import { useEditorStore } from '../store/useEditorStore';
 import { useMapObjectsStore } from '../store/useMapObjectsStore';
 import { GameObjectsLayer } from './GameObjectsLayer';
+import { ForecastCard, ForecastShapes, type StormDrag } from './StormForecast';
 import { drawRank, hitRadiusPx, objectLod } from './gameObjectSprites';
 import { TacticalLayer } from './TacticalLayer';
 import { BusPathLayer } from './BusPathLayer';
@@ -143,7 +144,12 @@ export function MapCanvas() {
   const removeRoutePoint = useEditorStore((st) => st.removeRoutePoint);
   const busDraft = useEditorStore((st) => st.busDraft);
   const moveBusPoint = useEditorStore((st) => st.moveBusPoint);
-  const onMoveStorm = useCallback((id: string, center: NormalizedPoint) => updateStorm(id, { center }), [updateStorm]);
+  const forecastOn = useEditorStore((st) => st.forecastOn);
+  const [stormDrag, setStormDrag] = useState<StormDrag>(null);
+  const onMoveStorm = useCallback((id: string, center: NormalizedPoint) => {
+    updateStorm(id, { center });
+    setStormDrag(null);
+  }, [updateStorm]);
   const [zoneDraft, setZoneDraft] = useState<{ center: NormalizedPoint; radius: number } | null>(null);
   const draftColor =
     (routePlayerId && strategy.players.find((pl) => pl.id === routePlayerId)?.color) || TEAM_ROUTE_COLOR;
@@ -727,6 +733,7 @@ export function MapCanvas() {
                   <FallbackGrid />
                 )}
               </Group>
+              <ForecastShapes px={1 / cam.scale} drag={stormDrag} />
               <GameObjectsLayer
                 objects={rendered}
                 zoomPct={zoomPct}
@@ -778,6 +785,7 @@ export function MapCanvas() {
                 onMoveZone={onMoveZone}
                 onMoveAnnotation={onMoveAnnotation}
                 onMoveStorm={onMoveStorm}
+                onDragStorm={forecastOn ? setStormDrag : undefined}
                 onMoveRoutePoint={moveRoutePoint}
                 onInsertRoutePoint={insertRoutePoint}
                 onRemoveRoutePoint={removeRoutePoint}
@@ -796,6 +804,7 @@ export function MapCanvas() {
           )}
         </div>
         <LootBar />
+        <ForecastCard live={live} />
         <MapQuickBar minGap={pxToNormalized(ROUTE_MIN_GAP_PX)} />
       </div>
       {!live && <footer className={`${s.status} mono`}>

@@ -22,8 +22,8 @@ export async function exportMapPng(): Promise<string> {
   const st = stage;
   if (!st) throw new Error('Карта ещё не загружена');
   const before = useEditorStore.getState();
-  const saved = { selection: before.selection, routeDraft: before.routeDraft, busDraft: before.busDraft, selectedObjectId: before.selectedObjectId };
-  useEditorStore.setState({ selection: null, routeDraft: null, busDraft: null, selectedObjectId: null });
+  const saved = { selection: before.selection, routeDraft: before.routeDraft, busDraft: before.busDraft, selectedObjectId: before.selectedObjectId, forecastOn: before.forecastOn };
+  useEditorStore.setState({ selection: null, routeDraft: null, busDraft: null, selectedObjectId: null, forecastOn: false }); // прогноз без подписи на картинке вводил бы в заблуждение
   try {
     await nextFrame(); // React и Konva успевают перерисовать слой без служебных элементов
     const side = MAP_SIZE * st.scaleX();

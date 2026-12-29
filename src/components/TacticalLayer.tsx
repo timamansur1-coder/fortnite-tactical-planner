@@ -47,6 +47,8 @@ interface Props {
   onMoveZone: (id: string, p: NormalizedPoint) => void;
   onMoveAnnotation: (id: string, p: NormalizedPoint) => void;
   onMoveStorm: (id: string, p: NormalizedPoint) => void;
+  /** Позиция круга во время перетаскивания (для прогноза). */
+  onDragStorm?: (drag: { id: string; center: NormalizedPoint }) => void;
   onMoveRoutePoint: (routeId: string, index: number, p: NormalizedPoint) => void;
   onInsertRoutePoint: (routeId: string, index: number, p: NormalizedPoint) => void;
   onRemoveRoutePoint: (routeId: string, index: number) => void;
@@ -129,7 +131,7 @@ export function TacticalLayer(p: Props) {
           const sel = isSel('storm', z.id);
           const label = stormLabels[i]!;
           return (
-            <Group key={z.id} x={c.x} y={c.y} {...dragProps({ kind: 'storm', id: z.id }, (n) => p.onMoveStorm(z.id, n))}>
+            <Group key={z.id} x={c.x} y={c.y} {...dragProps({ kind: 'storm', id: z.id }, (n) => p.onMoveStorm(z.id, n))} onDragMove={(e) => p.onDragStorm?.({ id: z.id, center: canvasToNormalized({ x: e.target.x(), y: e.target.y() }, MAP_SIZE) })}>
               {/* тёмная подложка — обводка читается и на снегу, и на воде */}
               <Circle radius={r} stroke={OUTLINE} strokeWidth={6 * px} opacity={0.55} listening={false} />
               <Circle

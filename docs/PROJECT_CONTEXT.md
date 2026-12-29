@@ -1,7 +1,7 @@
 # PROJECT_CONTEXT — Fortnite Tactical Planner
 
 > Снимок текущего состояния. Обновляется **перезаписью** (см. `CLAUDE.md`). Архитектура и форматы — `docs/SPEC.md`.
-> Актуально на: 2026-12-29 — **v0.5 принята, проверена на телефоне и выложена** (PR #2, тег `v0.5.0`, 2026-12-29). В работе **v0.6 «Прогноз шторма»** (ветка `v0.6-storm-forecast`): обычный расчёт по размерам зон, не ML; шаг 0 (поворот экрана) готов, дальше — правила зоны из игры.
+> Актуально на: 2026-12-29 — **v0.5 принята, проверена на телефоне и выложена** (PR #2, тег `v0.5.0`, 2026-12-29). В работе **v0.6 «Прогноз шторма»** (ветка `v0.6-storm-forecast`, не запушена): обычный расчёт по размерам зон, не ML; шаги 0–3 готовы, ждут приёмки.
 
 ## 1. Суть
 Репозиторий: https://github.com/timamansur1-coder/fortnite-tactical-planner · онлайн: https://timamansur1-coder.github.io/fortnite-tactical-planner/ (деплой — `.github/workflows/deploy.yml` при пуше в `main`; `base` в `vite.config.ts` = `/fortnite-tactical-planner/`, данные грузятся через `import.meta.env.BASE_URL`).
@@ -38,7 +38,7 @@ React 18.3 + TypeScript (strict) + Vite 8 · CSS Modules (`src/styles/theme.css`
 - **Стратегии:** библиотека в `useStrategyLibraryStore` (ключи `ftp:strategies`, `ftp:active-strategy-id`), открытая — в `useEditorStore`; правки сразу попадают в библиотеку, запись в IndexedDB — с задержкой 400 мс. Порча данных → копия `ftp:strategies:corrupt-<время>`; ошибка чтения или копии → без записи. Все правки этапа — чистые функции `domain/stageEdit.ts`.
 - **Undo/Redo:** `domain/history.ts` (30 шагов); все правки стратегии в `useEditorStore` идут через `commit()`; правки с одним ключом чаще 1 с (набор текста, перетаскивание, ползунок) — один шаг; шаг помнит этап и при отмене переключает на него; `loadStrategy` очищает историю.
 - **Круги шторма** `StageSnapshot.stormCircles` и **путь автобуса** `StageSnapshot.busPath: BusPath | null` — обязательные поля; для данных v0.1 (`[]`) и до v0.4 (`null`) их подставляет только `validateStrategy` (IndexedDB и импорт), `schemaVersion` остался 1. Автобус хранится на уровне этапа (копируется/клонируется вместе с этапом, Undo через `commit()`).
-- **Фазы шторма** — реальные данные: `sync:game` берёт `GameData` плейлиста (BR: `Playlist_DefaultSolo`, Competitive: `Playlist_ShowdownAlt_Solo`) → CurveTable `Default.SafeZone.{Radius,WaitTime,ShrinkTime,Damage}` (интерполяция по строке: Constant/Linear) → `public/data/storm-phases.json` (см, м, сетка, ожидание, сужение, урон ×100). Файл в репозитории — он же запасной вариант без игры. Приложение грузит его при старте (`useStormPhasesStore`), строгая проверка `parseStormPhases`. Если файла нет — радиус задаётся вручную.
+- **Фазы шторма** — реальные данные: `sync:game` берёт `GameData` плейлиста (BR: `Playlist_DefaultSolo`, Competitive: `Playlist_ShowdownAlt_Solo`) → CurveTable `Default.SafeZone.{Radius,WaitTime,ShrinkTime,Damage,ForceDistanceMin,ForceDistanceMax}` (интерполяция по строке: Constant/Linear) → `public/data/storm-phases.json` (см, м, сетка, ожидание, сужение, урон ×100). Файл в репозитории — он же запасной вариант без игры. Приложение грузит его при старте (`useStormPhasesStore`), строгая проверка `parseStormPhases`. Если файла нет — радиус задаётся вручную.
 - **Импорт стратегии** всегда добавляет копию с новыми id (`cloneWithNewIds`), ничего не затирает; одна функция `validateStrategy` проверяет и файлы, и данные из IndexedDB.
 - **PNG:** вся карта активного этапа через Konva `toDataURL` (`pixelRatio` 2, сторона ≤ 4096), без выделения и черновика.
 - **Сборка:** konva и react вынесены в отдельные чанки (`vite.config.ts`), каждый < 500 kB — сборка без предупреждений.
@@ -70,11 +70,13 @@ src/domain/objectsDataset.ts  проверка датасета и метада�
 src/domain/spawnParser.ts     CLASS_RULES (реальные классы 44.00, label «Редкий сундук»), classRule (отсекает /Props/), classFilterPattern, extractSpawns, spawnsToObjects, buildDataset
 src/domain/limits.ts          MAX_ROUTE_POINTS, MAX_STAGE_ITEMS
 src/domain/stormPhases.ts     фазы шторма: evalCurve, buildStormPhases, parseStormPhases, phaseCircleRadius
+src/domain/stormForecast.ts   прогноз зоны: stormForecast, forecastProbability, forecastSource
 src/domain/busPath.ts         геометрия автобуса: направление, разворот, стрелки, коридор
 src/domain/liveFocus.ts       activeFocus: куда вести камеру по Space; POI_FOCUS_ZOOM — переход к POI (800% / телефон 900%)
 public/data/storm-phases.json фазы 1–12 для профилей br и competitive (собирает sync:game)
 src/store/useStormPhasesStore.ts  загрузка storm-phases.json, активный профиль, stormRadiusFor
 src/components/BusPathLayer.tsx   слой автобуса (линия, стрелки, коридор, ручки концов)
+src/components/StormForecast.tsx  прогноз: заливка и границы на холсте, карточка-легенда, кнопка «Прогноз»
 src/components/LiveBar.tsx        план, этапы, инструменты и фазы шторма в Live
 src/styles/fonts.css, public/fonts/  шрифты и их лицензии
 src/hooks/useCanvasFonts.ts       шрифты подписей Konva: системный, пока свой не загрузился
@@ -108,7 +110,7 @@ src/components/StrategyManager.tsx   модальное окно библиот�
 src/components/mapExport.ts          регистрация Konva Stage и снимок PNG
 src/components/                LayersPanel (+поиск POI, плашка «База актуальна»/«устарела», сообщения датасета, AuthoringPanel)
 ```
-Тесты рядом с кодом: `*.test.ts` (243 шт., 24 файла; v0.5 — `lootVisibility`, `lootModes`, `labelLayout`; v0.4 — `v04`, `stormPhases`, `liveFocus`; v0.2 — `history`, `useEditorStore`, `v02`, `pois`; v0.3 — `v03`, в т.ч. разбор настоящих записей выгрузки Vega).
+Тесты рядом с кодом: `*.test.ts` (276 шт., 25 файлов; v0.6 — `stormForecast`; v0.5 — `lootVisibility`, `lootModes`, `labelLayout`; v0.4 — `v04`, `stormPhases`, `liveFocus`; v0.2 — `history`, `useEditorStore`, `v02`, `pois`; v0.3 — `v03`, в т.ч. разбор настоящих записей выгрузки Vega).
 
 ## 5. Статус этапов
 | Этап | Содержание | Статус |
@@ -130,9 +132,14 @@ src/components/                LayersPanel (+поиск POI, плашка «Ба
 | v0.5-C | дизайн: Live, шрифты, остальные экраны | ✅ принято, проверено на телефоне, выложено |
 | v0.6-0 | поворот экрана: раскладка для низкого экрана, камера при смене размера | реализован, проверен в браузере; на настоящем телефоне не проверен |
 
+| v0.6-1…3 | сдвиги зон из игры, расчёт прогноза, кнопка «Прогноз» | реализован, проверен в браузере на 390×844, 844×390, 1440×900; в матчах и на телефоне не проверен |
+
 v0.6 «Прогноз шторма» — обычный расчёт; ML не начинаем (реплеев нет).
 
 ## 6. Ограничения и нюансы
+
+- **Прогноз шторма — расчёт на допущениях** (алгоритм выбора центра в таблицах игры не найден): зоны 2–5 — центр равновероятен в круге R − r («внутри текущей»); 6–12 — на расстоянии «сдвиг» (`ForceDistanceMin = Max`), направление равновероятно, в матчах не проверено. Не учитываются: **RejectionChance** (`Volume.00/.01/.02` = 0,9/0,7/0,5; где объёмы и на каких фазах — неизвестно), **Blacklist** (у br есть `Default.SafeZone.Blacklist.27`, похоже на прямоугольник; у competitive нули), разделение шторма, берег и вода. Проверены только Solo-плейлисты. Зона 1 не прогнозируется (круга зоны 0 нет).
+- В Live на телефоне боком у зон 6–12 нижние две строки легенды видны после прокрутки карточки; на телефоне стоя карточка закрывает до трети карты (её можно свернуть или закрыть). В PNG-экспорт прогноз не попадает.
 - **ЛКМ:** разметка → создание/выделение объектов; иначе по инструменту (Select: элементы/пан по фону; Route/Zone/Annotation: рисование). Пан всегда — средняя кнопка или Space + drag. В разметке тактические инструменты отключены.
 - **Клавиши:** Space/Delete/Enter/Esc относятся к карте, если курсор над картой или фокус не на элементе управления; в текстовых полях — тексту. Ctrl/Cmd+Z, Ctrl+Y, Ctrl/Cmd+Shift+Z работают везде, кроме текстовых полей (там — отмена ввода браузера); проверка по `e.code`, раскладка не важна.
 - **Undo** объединяет правки одного поля/элемента с паузой < 1 с: два быстрых перетаскивания одного элемента подряд отменяются одним шагом. История живёт в памяти, F5 её сбрасывает.
@@ -168,6 +175,7 @@ v0.6 «Прогноз шторма» — обычный расчёт; ML не н
 - В корне `.impeccable/` (дизайн-плагин, не трогать) и `coverage/`.
 
 ## 7. Changelog
+- **v0.6-1…3:** сдвиги зон из игры в `storm-phases.json`, `stormForecast` и кнопка «Прогноз» (Live и обычный режим); не сохраняется в стратегию. +33 теста.
 - **v0.6-0:** телефон на боку — своя раскладка в обычном режиме и в Live, карта ≥ половины высоты; камера при повороте и смене размера окна. +3 теста.
 - **v0.5-C (остальные экраны):** общий вид и один акцент, один набор значков лута, подпись шторма обходит названия. Сдвиг карты против сборки до этапа C: на видеокарте не медленнее, без неё Biters Bay на телефоне 25,8 → 27,3 мс.
 - **v0.5-C (шрифты):** Inter и JetBrains Mono локально, без CDN и зависимостей.

@@ -85,7 +85,7 @@ npm run sync:game
 ## Фазы шторма и режимы `sync:game` (v0.4)
 
 - `npm run sync:game` теперь делает два шага: фазы шторма → `public/data/storm-phases.json`, затем объекты → `public/data/objects.json`. Один шаг: `-- --only storm` или `-- --only objects`; `--dry-run` ничего не пишет.
-- Фазы: CLI-режим `dump` выгружает плейлист (BR — `Playlist_DefaultSolo`, Competitive — `Playlist_ShowdownAlt_Solo`), из него берётся `GameData` (CompositeCurveTable), строки `Default.SafeZone.Radius/WaitTime/ShrinkTime/Damage` считаются на фазах 1–12 (`src/domain/stormPhases.ts`). Список плейлистов — `STORM_PLAYLISTS` в `scripts/sync-game.ts`.
+- Фазы: CLI-режим `dump` выгружает плейлист (BR — `Playlist_DefaultSolo`, Competitive — `Playlist_ShowdownAlt_Solo`), из него берётся `GameData` (CompositeCurveTable), строки `Default.SafeZone.Radius/WaitTime/ShrinkTime/Damage/ForceDistanceMin/ForceDistanceMax` считаются на фазах 1–12 (`src/domain/stormPhases.ts`). Список плейлистов — `STORM_PLAYLISTS` в `scripts/sync-game.ts`.
 - **Без установленной игры** скрипт ничего не качает и не меняет: файлы из репозитория — запасной вариант (код 0). Если файла нет, а игры нет — ошибка.
 - Доп. режимы CLI для разведки: `--mode find --pattern <regex>` (пути файлов), `--mode dump --asset <путь|/Game/…|/Плагин/…> [--out файл]` (экспорты ассета в JSON). В Git Bash задавайте `MSYS_NO_PATHCONV=1`, иначе `/Game/…` превратится в путь Windows.
 - Извлечение позиций учитывает значения из шаблона компонента (если их нет в экспорте) и `bAbsoluteLocation`; на острове Vega 44.00 это ничего не меняет (проверено: 1181 сундук, 0 отличий).

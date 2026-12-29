@@ -48,6 +48,7 @@
 }
 .stormInfo select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .stormInfo p { margin: 0; font-size: var(--text-m); line-height: 1.4; color: var(--text-2); }
+.forecast:not([aria-pressed='true']) { background: var(--raised); }
 
 @media (max-width: 900px), (max-height: 540px) and (orientation: landscape) {
   /* одна панель снизу: план, этапы и инструменты под большим пальцем */
@@ -80,6 +81,7 @@
   .expand { display: inline-flex; padding: 0; background: var(--raised); }
   .stormInfo { grid-column: 1 / -1; grid-template-columns: 116px minmax(0, 1fr); align-items: center; padding: 0; }
   .stormInfo p { grid-column: auto; line-height: 1.3; }
+  .stormInfo .forecast { grid-column: 1 / -1; }
   .phases { display: flex; overflow-x: auto; scrollbar-width: none; }
   .phases > * { flex: 1 0 var(--tap); }
 }
